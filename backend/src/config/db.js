@@ -10,8 +10,8 @@ const connectDB = async () => {
   }
 
   const uri = process.env.MONGODB_URI;
-  if (!uri) {
-    console.warn('⚠️ MONGODB_URI is not defined in environment variables. Database features will be unavailable.');
+  if (!uri || uri.includes('<username>')) {
+    console.warn('⚠️ MONGODB_URI contains placeholder credentials or is undefined. Please configure your MongoDB Atlas connection in backend/.env.');
     return;
   }
 
