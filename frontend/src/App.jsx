@@ -1,0 +1,114 @@
+import React from "react";
+import { Routes, Route } from "react-router-dom";
+import Navbar from "./components/Navbar";
+import Footer from "./components/Footer";
+import Home from "./pages/Home";
+import About from "./pages/About";
+import HowItWorks from "./pages/HowItWorks";
+import Contact from "./pages/Contact";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import DonorDashboard from "./pages/donor/DonorDashboard";
+import AddFood from "./pages/donor/AddFood";
+import MyDonations from "./pages/donor/MyDonations";
+import RecipientDashboard from "./pages/recipient/RecipientDashboard";
+import DiscoverFood from "./pages/recipient/DiscoverFood";
+import MyClaims from "./pages/recipient/MyClaims";
+import AdminDashboard from "./pages/admin/AdminDashboard";
+import NotFound from "./pages/NotFound";
+import ProtectedRoute from "./components/ProtectedRoute";
+import { AuthProvider } from "./context/AuthContext";
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <div className="flex flex-col min-h-screen">
+        <Navbar />
+        <main className="flex-grow">
+          <Routes>
+            {/* Public routes */}
+            <Route path="/" element={<Home />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/how-it-works" element={<HowItWorks />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+
+            {/* Donor routes - Protected (DONOR only) */}
+            <Route
+              path="/donor/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={["DONOR"]}>
+                  <DonorDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/donor/add-food"
+              element={
+                <ProtectedRoute allowedRoles={["DONOR"]}>
+                  <AddFood />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/donor/donations"
+              element={
+                <ProtectedRoute allowedRoles={["DONOR"]}>
+                  <MyDonations />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Recipient routes - Protected (RECIPIENT only) */}
+            <Route
+              path="/recipient/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={["RECIPIENT"]}>
+                  <RecipientDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recipient/discover"
+              element={
+                <ProtectedRoute allowedRoles={["RECIPIENT"]}>
+                  <DiscoverFood />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recipient/claims"
+              element={
+                <ProtectedRoute allowedRoles={["RECIPIENT"]}>
+                  <MyClaims />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Admin routes - Protected (ADMIN only) */}
+            <Route
+              path="/admin/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={["ADMIN"]}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/users"
+              element={
+                <ProtectedRoute allowedRoles={["ADMIN"]}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </main>
+        <Footer />
+      </div>
+    </AuthProvider>
+  );
+}

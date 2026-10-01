@@ -1,0 +1,84 @@
+const mongoose = require('mongoose');
+
+const UserSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Name or organization name is required'],
+      trim: true,
+      minlength: [2, 'Name must be at least 2 characters long'],
+      maxlength: [100, 'Name cannot exceed 100 characters'],
+    },
+    email: {
+      type: String,
+      required: [true, 'Email address is required'],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
+    },
+    passwordHash: {
+      type: String,
+      required: [true, 'Password hash is required'],
+    },
+    role: {
+      type: String,
+      enum: {
+        values: ['DONOR', 'RECIPIENT', 'ADMIN'],
+        message: '{VALUE} is not a supported role. Valid roles are DONOR, RECIPIENT, ADMIN',
+      },
+      required: [true, 'User role is required'],
+    },
+    donorType: {
+      type: String,
+      enum: ['CERTIFIED_ORGANIZATION', 'INDIVIDUAL', null],
+      default: null,
+    },
+    recipientType: {
+      type: String,
+      enum: [
+        'NGO',
+        'Orphanage',
+        'Old Age Home',
+        'Government Hospital',
+        'Private Hospital',
+        'School',
+        'Government School',
+        'Shelter Home',
+        'Community Center',
+        'Food Relief Organization',
+        'Charitable Trust',
+        'Other',
+        null,
+      ],
+      default: null,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    accountStatus: {
+      type: String,
+      enum: ['ACTIVE', 'SUSPENDED', 'PENDING_VERIFICATION'],
+      default: 'ACTIVE',
+    },
+    phone: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Virtual for backward-compatibility with isEmailVerified
+UserSchema.virtual('isEmailVerified').get(function () {
+  return this.emailVerified;
+});
+
+UserSchema.set('toJSON', { virtuals: true });
+UserSchema.set('toObject', { virtuals: true });
+
+module.exports = mongoose.model('User', UserSchema);

@@ -1,0 +1,123 @@
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import Card from '../../components/Card';
+import Badge from '../../components/Badge';
+import Table from '../../components/Table';
+import EmptyState from '../../components/EmptyState';
+import LoadingState from '../../components/LoadingState';
+
+export default function AdminDashboard() {
+  const [users, setUsers] = useState([]);
+  const [donations, setDonations] = useState([]);
+  const [claims, setClaims] = useState([]);
+  const [collections, setCollections] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      axios.get('/api/admin/users').catch(() => ({ data: { users: [] } })),
+      axios.get('/api/admin/donations').catch(() => ({ data: { donations: [] } })),
+      axios.get('/api/admin/claims').catch(() => ({ data: { claims: [] } })),
+      axios.get('/api/admin/collections').catch(() => ({ data: { collections: [] } })),
+    ])
+      .then(([usersRes, donationsRes, claimsRes, collectionsRes]) => {
+        setUsers(usersRes.data.users || []);
+        setDonations(donationsRes.data.donations || []);
+        setClaims(claimsRes.data.claims || []);
+        setCollections(collectionsRes.data.collections || []);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-[#1F2924]">Platform Administration</h1>
+        <p className="text-sm text-[#68736D] mt-1">
+          Oversee registered entities, surplus food listings, claims, and verified collections
+        </p>
+      </div>
+
+      {loading ? (
+        <LoadingState message="Loading platform overview..." />
+      ) : (
+        <>
+          {/* Metrics */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <Card>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Registered Users</div>
+              <div className="text-2xl font-bold text-[#1F2924] mt-1">{users.length}</div>
+            </Card>
+            <Card>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Total Food Listings</div>
+              <div className="text-2xl font-bold text-[#2F6B4F] mt-1">{donations.length}</div>
+            </Card>
+            <Card>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Claims Initiated</div>
+              <div className="text-2xl font-bold text-[#D99A2B] mt-1">{claims.length}</div>
+            </Card>
+            <Card>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Completed Collections</div>
+              <div className="text-2xl font-bold text-[#3E8E5B] mt-1">{collections.length}</div>
+            </Card>
+          </div>
+
+          {/* Users Table */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-3">Registered Users</h2>
+            {users.length === 0 ? (
+              <EmptyState title="No users registered yet." />
+            ) : (
+              <Table headers={['Email', 'Role', 'Email Verified', 'Created Date']}>
+                {users.map((u) => (
+                  <tr key={u._id} className="hover:bg-[#F7F5EF]/60">
+                    <td className="px-4 py-3 font-medium text-[#1F2924]">{u.email}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={u.role === 'DONOR' ? 'primary' : 'neutral'}>
+                        {u.role}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={u.isEmailVerified ? 'text-[#3E8E5B] font-semibold' : 'text-[#8A968F]'}>
+                        {u.isEmailVerified ? 'Yes ✓' : 'No'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-[#68736D]">
+                      {new Date(u.createdAt).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+
+          {/* Donations Table */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-3">Recent Surplus Food Listings</h2>
+            {donations.length === 0 ? (
+              <EmptyState title="No surplus food listings in system." />
+            ) : (
+              <Table headers={['Food Name', 'Category', 'Quantity', 'Status', 'Date']}>
+                {donations.map((d) => (
+                  <tr key={d._id} className="hover:bg-[#F7F5EF]/60">
+                    <td className="px-4 py-3 font-medium text-[#1F2924]">{d.foodName}</td>
+                    <td className="px-4 py-3 text-[#68736D]">{d.category}</td>
+                    <td className="px-4 py-3 text-[#1F2924]">{d.quantity} {d.unit}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={d.status === 'AVAILABLE' ? 'success' : 'neutral'}>
+                        {d.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-[#68736D]">
+                      {new Date(d.createdAt).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
