@@ -82,6 +82,7 @@ export default function InteractiveMap({
   center = [19.0760, 72.8777],
   zoom = 12,
   onMarkerClick = null,
+  defaultMapStyle = 'street',
   className = '',
 }) {
   const mapContainerRef = useRef(null);
@@ -89,6 +90,12 @@ export default function InteractiveMap({
   const markersLayerRef = useRef(null);
   const routeLayerRef = useRef(null);
 
+  // Tile layers
+  const streetLayerRef = useRef(null);
+  const satelliteLayerRef = useRef(null);
+  const satelliteLabelsRef = useRef(null);
+
+  const [mapStyle, setMapStyle] = useState(defaultMapStyle); // 'street' | 'satellite'
   const [routeInfo, setRouteInfo] = useState(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
 
@@ -104,10 +111,37 @@ export default function InteractiveMap({
         touchZoom: true,
       });
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      // 1. Street layer (OpenStreetMap Standard)
+      streetLayerRef.current = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).addTo(map);
+      });
+
+      // 2. High-Resolution Satellite Imagery (Esri World Imagery)
+      satelliteLayerRef.current = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+        }
+      );
+
+      // 3. Satellite Place & Road Reference Overlay
+      satelliteLabelsRef.current = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          attribution: 'Labels &copy; Esri',
+        }
+      );
+
+      // Attach initial active layer
+      if (defaultMapStyle === 'satellite') {
+        satelliteLayerRef.current.addTo(map);
+        satelliteLabelsRef.current.addTo(map);
+      } else {
+        streetLayerRef.current.addTo(map);
+      }
 
       // Add Layers for markers and route
       markersLayerRef.current = L.layerGroup().addTo(map);
@@ -128,6 +162,34 @@ export default function InteractiveMap({
       }
     };
   }, []);
+
+  // Handle switching between Street and Satellite visual modes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !streetLayerRef.current || !satelliteLayerRef.current) return;
+    const map = mapInstanceRef.current;
+
+    if (mapStyle === 'satellite') {
+      if (map.hasLayer(streetLayerRef.current)) {
+        map.removeLayer(streetLayerRef.current);
+      }
+      if (!map.hasLayer(satelliteLayerRef.current)) {
+        map.addLayer(satelliteLayerRef.current);
+      }
+      if (satelliteLabelsRef.current && !map.hasLayer(satelliteLabelsRef.current)) {
+        map.addLayer(satelliteLabelsRef.current);
+      }
+    } else {
+      if (map.hasLayer(satelliteLayerRef.current)) {
+        map.removeLayer(satelliteLayerRef.current);
+      }
+      if (satelliteLabelsRef.current && map.hasLayer(satelliteLabelsRef.current)) {
+        map.removeLayer(satelliteLabelsRef.current);
+      }
+      if (!map.hasLayer(streetLayerRef.current)) {
+        map.addLayer(streetLayerRef.current);
+      }
+    }
+  }, [mapStyle]);
 
   // Update Markers
   useEffect(() => {
@@ -277,15 +339,24 @@ export default function InteractiveMap({
             summary: `${distanceKm} km (~${durationMins} mins via road)`,
           });
 
-          // Draw GeoJSON road route
-          const geoJsonLayer = L.geoJSON(mainRoute.geometry, {
+          // Draw GeoJSON road route with casing for high contrast on satellite & street
+          const casingLayer = L.geoJSON(mainRoute.geometry, {
             style: {
-              color: '#047857',
-              weight: 5,
-              opacity: 0.85,
+              color: '#FFFFFF',
+              weight: 7.5,
+              opacity: 0.9,
               lineJoin: 'round',
             },
           });
+          const geoJsonLayer = L.geoJSON(mainRoute.geometry, {
+            style: {
+              color: '#059669',
+              weight: 4.5,
+              opacity: 1.0,
+              lineJoin: 'round',
+            },
+          });
+          routeLayerRef.current.addLayer(casingLayer);
           routeLayerRef.current.addLayer(geoJsonLayer);
 
           const routeBounds = geoJsonLayer.getBounds();
@@ -305,12 +376,19 @@ export default function InteractiveMap({
 
     function drawFallbackLine(start, end) {
       if (!mapInstanceRef.current || !routeLayerRef.current) return;
-      const polyline = L.polyline([start, end], {
-        color: '#047857',
-        weight: 4,
+      const casing = L.polyline([start, end], {
+        color: '#FFFFFF',
+        weight: 6.5,
         dashArray: '8, 8',
-        opacity: 0.8,
+        opacity: 0.85,
       });
+      const polyline = L.polyline([start, end], {
+        color: '#059669',
+        weight: 3.5,
+        dashArray: '8, 8',
+        opacity: 1.0,
+      });
+      routeLayerRef.current.addLayer(casing);
       routeLayerRef.current.addLayer(polyline);
       mapInstanceRef.current.fitBounds(polyline.getBounds(), { padding: [50, 50] });
     }
@@ -318,6 +396,36 @@ export default function InteractiveMap({
 
   return (
     <div className={`relative w-full rounded-xl overflow-hidden border border-[#CBD5E1] shadow-sm ${className}`}>
+      {/* Map Layer Mode Switcher (Street vs Satellite Visuals) */}
+      <div className="absolute top-3 right-3 z-[400] flex bg-white/95 backdrop-blur-xs rounded-lg p-0.5 shadow-md border border-[#CBD5E1] text-xs">
+        <button
+          type="button"
+          onClick={() => setMapStyle('street')}
+          className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all ${
+            mapStyle === 'street'
+              ? 'bg-[#2F6B4F] text-white shadow-xs font-semibold'
+              : 'text-[#475569] hover:text-[#1F2924] hover:bg-gray-100'
+          }`}
+          title="Switch to OpenStreetMap Standard View"
+        >
+          <span>🗺️</span>
+          <span>Street</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMapStyle('satellite')}
+          className={`flex items-center gap-1 px-2.5 py-1 rounded font-medium transition-all ${
+            mapStyle === 'satellite'
+              ? 'bg-[#2F6B4F] text-white shadow-xs font-semibold'
+              : 'text-[#475569] hover:text-[#1F2924] hover:bg-gray-100'
+          }`}
+          title="Switch to High-Resolution Satellite Visuals"
+        >
+          <span>🛰️</span>
+          <span>Satellite</span>
+        </button>
+      </div>
+
       {/* Route Info Badge Overlay */}
       {route && (
         <div className="absolute top-3 left-3 z-[400] bg-white/95 backdrop-blur-xs p-3 rounded-lg shadow-md border border-[#CBD5E1] text-xs max-w-xs space-y-1">

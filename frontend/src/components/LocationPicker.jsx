@@ -40,6 +40,12 @@ export default function LocationPicker({
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
 
+  // Tile layers
+  const streetLayerRef = useRef(null);
+  const satelliteLayerRef = useRef(null);
+  const satelliteLabelsRef = useRef(null);
+
+  const [mapStyle, setMapStyle] = useState('street'); // 'street' | 'satellite'
   const [locating, setLocating] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [geoError, setGeoError] = useState('');
@@ -59,10 +65,32 @@ export default function LocationPicker({
         scrollWheelZoom: false,
       });
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      // 1. Street layer (OpenStreetMap Standard)
+      streetLayerRef.current = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).addTo(map);
+      });
+
+      // 2. High-Resolution Satellite Imagery (Esri World Imagery)
+      satelliteLayerRef.current = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
+        }
+      );
+
+      // 3. Satellite Place & Road Reference Overlay
+      satelliteLabelsRef.current = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          attribution: 'Labels &copy; Esri',
+        }
+      );
+
+      // Default to street layer
+      streetLayerRef.current.addTo(map);
 
       // Create draggable pin
       const marker = L.marker([defaultLat, defaultLng], {
@@ -108,6 +136,34 @@ export default function LocationPicker({
       }
     };
   }, []);
+
+  // Handle switching between Street and Satellite visual modes
+  useEffect(() => {
+    if (!mapInstanceRef.current || !streetLayerRef.current || !satelliteLayerRef.current) return;
+    const map = mapInstanceRef.current;
+
+    if (mapStyle === 'satellite') {
+      if (map.hasLayer(streetLayerRef.current)) {
+        map.removeLayer(streetLayerRef.current);
+      }
+      if (!map.hasLayer(satelliteLayerRef.current)) {
+        map.addLayer(satelliteLayerRef.current);
+      }
+      if (satelliteLabelsRef.current && !map.hasLayer(satelliteLabelsRef.current)) {
+        map.addLayer(satelliteLabelsRef.current);
+      }
+    } else {
+      if (map.hasLayer(satelliteLayerRef.current)) {
+        map.removeLayer(satelliteLayerRef.current);
+      }
+      if (satelliteLabelsRef.current && map.hasLayer(satelliteLabelsRef.current)) {
+        map.removeLayer(satelliteLabelsRef.current);
+      }
+      if (!map.hasLayer(streetLayerRef.current)) {
+        map.addLayer(streetLayerRef.current);
+      }
+    }
+  }, [mapStyle]);
 
   // Update marker position when props change from external inputs
   useEffect(() => {
@@ -246,11 +302,43 @@ export default function LocationPicker({
         </div>
       )}
 
-      {/* Map Container */}
-      <div
-        ref={mapContainerRef}
-        className="w-full h-64 sm:h-72 rounded-lg border border-[#DDE3DD] shadow-sm relative z-0 overflow-hidden"
-      />
+      {/* Map Container with Floating Layer Switcher */}
+      <div className="relative w-full h-64 sm:h-72 rounded-lg border border-[#DDE3DD] shadow-sm overflow-hidden">
+        {/* Layer Mode Switcher (Street vs Satellite Visuals) */}
+        <div className="absolute top-2 right-2 z-[400] flex bg-white/95 backdrop-blur-xs rounded-lg p-0.5 shadow-md border border-[#CBD5E1] text-[11px]">
+          <button
+            type="button"
+            onClick={() => setMapStyle('street')}
+            className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-all ${
+              mapStyle === 'street'
+                ? 'bg-[#2F6B4F] text-white shadow-xs font-semibold'
+                : 'text-[#475569] hover:text-[#1F2924] hover:bg-gray-100'
+            }`}
+            title="Switch to Street View"
+          >
+            <span>🗺️</span>
+            <span>Street</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMapStyle('satellite')}
+            className={`flex items-center gap-1 px-2 py-0.5 rounded font-medium transition-all ${
+              mapStyle === 'satellite'
+                ? 'bg-[#2F6B4F] text-white shadow-xs font-semibold'
+                : 'text-[#475569] hover:text-[#1F2924] hover:bg-gray-100'
+            }`}
+            title="Switch to Satellite Visuals"
+          >
+            <span>🛰️</span>
+            <span>Satellite</span>
+          </button>
+        </div>
+
+        <div
+          ref={mapContainerRef}
+          className="w-full h-full relative z-0 touch-pan-x touch-pan-y"
+        />
+      </div>
 
       {/* Coordinates Display */}
       <div className="flex items-center justify-between text-xs font-mono text-[#475569] bg-[#F8FAF9] p-2 rounded border border-[#DDE3DD]">

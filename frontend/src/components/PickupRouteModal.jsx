@@ -115,7 +115,7 @@ export default function PickupRouteModal({
         {hasDonationLocation ? (
           <div className="space-y-2">
             <div className="flex justify-between items-center text-[11px] text-gray-500">
-              <span>Interactive Leaflet & OpenStreetMap View</span>
+              <span>Interactive Map (Street & Satellite Visuals)</span>
               <span className="italic">Pinch or double-click to zoom</span>
             </div>
             <InteractiveMap
