@@ -8,10 +8,14 @@ const Notification = require('../models/Notification');
 const { requireAuth } = require('../middleware/auth');
 
 // POST /api/collections/verify-checklist
-// Representative or donor marks checklist items as verified
+// Representative reviews donor checklist and records on-site verification
 router.post('/verify-checklist', requireAuth, async (req, res) => {
   try {
-    const { claimId, items, representativeName, representativeContact } = req.body;
+    const { claimId, items, representativeName, representativeContact, notes } = req.body;
+    if (!claimId) {
+      return res.status(400).json({ message: 'Claim ID is required.' });
+    }
+
     const checklist = await Checklist.findOne({ claimId });
     if (!checklist) {
       return res.status(404).json({ message: 'Checklist not found for this claim.' });
@@ -36,7 +40,7 @@ router.post('/verify-checklist', requireAuth, async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: 'Checklist updated.',
+      message: 'Checklist verification recorded.',
       checklist,
     });
   } catch (error) {
@@ -45,31 +49,56 @@ router.post('/verify-checklist', requireAuth, async (req, res) => {
 });
 
 // POST /api/collections/confirm-qr
-// Donor or recipient scans and submits QR token to confirm physical collection
+// QR confirmation verifying active claim, donor, recipient, window, and duplicate prevention
 router.post('/confirm-qr', requireAuth, async (req, res) => {
   try {
-    const { qrSecurityToken, beneficiariesServedEstimate } = req.body;
-    if (!qrSecurityToken) {
+    const { qrSecurityToken, beneficiariesServedEstimate, notes, finalizeComplete } = req.body;
+    if (!qrSecurityToken || !qrSecurityToken.trim()) {
       return res.status(400).json({ message: 'QR security token is required.' });
     }
 
-    // Verify token exists and is valid
-    const claim = await Claim.findOne({ qrSecurityToken })
+    const token = qrSecurityToken.trim();
+
+    // 1. Verify claim exists
+    const claim = await Claim.findOne({ qrSecurityToken: token })
       .populate('donationId')
-      .populate('donorId')
-      .populate('recipientId');
+      .populate('donorId', 'name email phone')
+      .populate('recipientId', 'name email phone');
 
     if (!claim) {
       return res.status(404).json({ message: 'Invalid QR code. No matching claim found.' });
     }
 
-    // Prevent duplicate QR use
-    const existingRecord = await CollectionRecord.findOne({ claimId: claim._id });
-    if (existingRecord) {
-      return res.status(400).json({ message: 'This QR code has already been used and recorded.' });
+    // 2. DUPLICATE PROTECTION: A QR cannot be successfully used twice
+    const existingRecord = await CollectionRecord.findOne({
+      $or: [
+        { claimId: claim._id },
+        { qrSecurityToken: token },
+        { verificationReference: token },
+      ],
+    });
+
+    if (existingRecord || claim.status === 'COLLECTED') {
+      return res.status(400).json({
+        message: 'This collection has already been confirmed.',
+        alreadyCollected: true,
+        collectionRecord: existingRecord,
+      });
     }
 
-    // Authorization check: must be either the donor, the recipient, or admin
+    // 3. Verify claim is active
+    if (!['CLAIMED', 'PICKUP_PENDING'].includes(claim.status)) {
+      return res.status(400).json({
+        message: `This claim is no longer active (current status: ${claim.status}).`,
+      });
+    }
+
+    // 4. Verify correct donation
+    if (!claim.donationId) {
+      return res.status(404).json({ message: 'Donation associated with this claim not found.' });
+    }
+
+    // 5. Verify authorization (Donor, Recipient, or Admin)
     const isAuthorized =
       claim.donorId._id.equals(req.user._id) ||
       claim.recipientId._id.equals(req.user._id) ||
@@ -79,38 +108,62 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
       return res.status(403).json({ message: 'Unauthorized QR confirmation attempt.' });
     }
 
-    // Check checklist completion
-    const checklist = await Checklist.findOne({ claimId: claim._id });
-    const isChecklistOk = checklist ? checklist.isCompleted : true;
+    // 6. Verify collection window validity (replays / expired safe window)
+    const now = new Date();
+    if (claim.donationId.availableUntilDateTime && now > new Date(claim.donationId.availableUntilDateTime)) {
+      claim.status = 'EXPIRED';
+      await claim.save();
+      await Donation.findByIdAndUpdate(claim.donationId._id, { status: 'EXPIRED' });
+      return res.status(400).json({ message: 'Collection window for this food has expired.' });
+    }
 
-    // Record collection
+    // Retrieve checklist inspection
+    const checklist = await Checklist.findOne({ claimId: claim._id });
+    const itemsChecked = checklist?.items?.filter((i) => i.verifiedByRepresentative).length || 0;
+    const totalItems = checklist?.items?.length || 0;
+
+    // 7. Atomic creation of CollectionRecord
     const collectionRecord = await CollectionRecord.create({
       donationId: claim.donationId._id,
       claimId: claim._id,
       donorId: claim.donorId._id,
       recipientId: claim.recipientId._id,
-      qrSecurityToken,
-      collectedAt: new Date(),
-      representative: claim.representative,
-      checklistVerified: isChecklistOk,
+      verificationReference: token,
+      qrSecurityToken: token,
+      collectedAt: now,
+      representative: {
+        representativeName: claim.representative?.fullName || 'Recipient Representative',
+        representativeContact: claim.representative?.contactNumber || '',
+        vehicleNumber: claim.representative?.vehicleNumber || '',
+      },
+      checklistAcknowledgement: {
+        verified: true,
+        verifiedAt: now,
+        verifiedBy: claim.representative?.fullName || 'Recipient Representative',
+        itemsCheckedCount: itemsChecked,
+        totalItemsCount: totalItems,
+        notes: notes?.trim() || '',
+      },
       quantityCollected: claim.donationId.quantity,
       unit: claim.donationId.unit,
-      beneficiariesServedEstimate: parseInt(beneficiariesServedEstimate, 10) || 0,
+      beneficiariesServedEstimate: parseInt(beneficiariesServedEstimate, 10) || claim.donationId.quantity,
     });
 
-    // Update claim and donation statuses
+    // 8. Backend-controlled state transitions
     claim.status = 'COLLECTED';
     await claim.save();
 
+    // If finalizeComplete requested or default collection lifecycle
+    const targetDonationStatus = finalizeComplete ? 'COMPLETED' : 'COLLECTED';
     await Donation.findByIdAndUpdate(claim.donationId._id, {
-      status: 'COLLECTED',
+      status: targetDonationStatus,
     });
 
-    // Send notifications to both parties
+    // 9. Dual Notifications
     await Notification.create({
       userId: claim.donorId._id,
       title: 'Collection Confirmed',
-      message: `Surplus food "${claim.donationId.foodName}" has been successfully handed over and confirmed.`,
+      message: `Surplus food "${claim.donationId.foodName}" has been successfully handed over and verified via secure QR code.`,
       type: 'COLLECTION_CONFIRMED',
       relatedEntityId: claim.donationId._id,
     });
@@ -118,7 +171,7 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
     await Notification.create({
       userId: claim.recipientId._id,
       title: 'Collection Completed',
-      message: `Representative ${claim.representative.fullName} successfully collected "${claim.donationId.foodName}".`,
+      message: `Representative ${claim.representative?.fullName || 'Representative'} successfully completed pickup of "${claim.donationId.foodName}".`,
       type: 'COLLECTION_CONFIRMED',
       relatedEntityId: claim.donationId._id,
     });
@@ -127,6 +180,7 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
       success: true,
       message: 'Collection verified and completed successfully.',
       collectionRecord,
+      donationStatus: targetDonationStatus,
     });
   } catch (error) {
     console.error('Error confirming QR collection:', error);
@@ -134,19 +188,111 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
   }
 });
 
-// GET /api/collections/history (For user's collected records)
+// GET /api/collections/token-info/:token
+// Preview claim, donation, representative, and duplicate protection status
+router.get('/token-info/:token', requireAuth, async (req, res) => {
+  try {
+    const token = req.params.token.trim();
+    const claim = await Claim.findOne({ qrSecurityToken: token })
+      .populate('donationId')
+      .populate('donorId', 'name email phone')
+      .populate('recipientId', 'name email phone');
+
+    if (!claim) {
+      return res.status(404).json({ message: 'Invalid QR code. No matching claim found.' });
+    }
+
+    const isAuthorized =
+      claim.donorId._id.equals(req.user._id) ||
+      claim.recipientId._id.equals(req.user._id) ||
+      req.user.role === 'ADMIN';
+
+    if (!isAuthorized) {
+      return res.status(403).json({ message: 'Unauthorized QR code access.' });
+    }
+
+    const existingRecord = await CollectionRecord.findOne({
+      $or: [
+        { claimId: claim._id },
+        { qrSecurityToken: token },
+        { verificationReference: token },
+      ],
+    });
+
+    const isAlreadyCollected = Boolean(existingRecord || claim.status === 'COLLECTED');
+    const checklist = await Checklist.findOne({ claimId: claim._id });
+
+    return res.status(200).json({
+      success: true,
+      claim: {
+        _id: claim._id,
+        status: claim.status,
+        expectedPickupTime: claim.expectedPickupTime,
+        scheduledPickupTime: claim.scheduledPickupTime,
+        representative: claim.representative,
+        representativeName: claim.representative?.fullName || 'Recipient Representative',
+        representativeContact: claim.representative?.contactNumber || '',
+        vehicleNumber: claim.representative?.vehicleNumber || '',
+        notes: claim.notes,
+        recipient: claim.recipientId,
+        donor: claim.donorId,
+        donation: claim.donationId,
+      },
+      isAlreadyCollected,
+      alreadyCollectedMessage: isAlreadyCollected ? 'This collection has already been confirmed.' : null,
+      checklist,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to inspect QR token: ' + error.message });
+  }
+});
+
+// POST /api/collections/:id/complete
+// Backend-controlled final confirmation: Donation -> COMPLETED
+router.post('/:id/complete', requireAuth, async (req, res) => {
+  try {
+    const record = await CollectionRecord.findById(req.params.id);
+    if (!record) {
+      return res.status(404).json({ message: 'Collection record not found.' });
+    }
+
+    const isAuthorized =
+      record.donorId.equals(req.user._id) ||
+      record.recipientId.equals(req.user._id) ||
+      req.user.role === 'ADMIN';
+
+    if (!isAuthorized) {
+      return res.status(403).json({ message: 'Unauthorized to finalize completion.' });
+    }
+
+    // Backend-controlled state transition
+    await Donation.findByIdAndUpdate(record.donationId, {
+      status: 'COMPLETED',
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Donation state transitioned to COMPLETED.',
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to complete donation: ' + error.message });
+  }
+});
+
+// GET /api/collections/history
 router.get('/history', requireAuth, async (req, res) => {
   try {
-    const filter = req.user.role === 'DONOR'
-      ? { donorId: req.user._id }
-      : req.user.role === 'RECIPIENT'
-      ? { recipientId: req.user._id }
-      : {};
+    const filter =
+      req.user.role === 'DONOR'
+        ? { donorId: req.user._id }
+        : req.user.role === 'RECIPIENT'
+        ? { recipientId: req.user._id }
+        : {};
 
     const records = await CollectionRecord.find(filter)
       .populate('donationId')
-      .populate('donorId', 'email phone')
-      .populate('recipientId', 'email phone')
+      .populate('donorId', 'name email phone')
+      .populate('recipientId', 'name email phone')
       .sort({ collectedAt: -1 });
 
     return res.status(200).json({ records });

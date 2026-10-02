@@ -55,6 +55,15 @@ export default function MyDonations() {
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState('');
 
+  // Handover (QR verification) state
+  const [handoverItem, setHandoverItem] = useState(null);
+  const [handoverToken, setHandoverToken] = useState('');
+  const [handoverNotes, setHandoverNotes] = useState('');
+  const [handoverBeneficiaries, setHandoverBeneficiaries] = useState('');
+  const [handoverLoading, setHandoverLoading] = useState(false);
+  const [handoverError, setHandoverError] = useState('');
+  const [handoverSuccess, setHandoverSuccess] = useState('');
+
   // Delete state
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [actionMsg, setActionMsg] = useState('');
@@ -131,6 +140,52 @@ export default function MyDonations() {
       alert(err.response?.data?.message || 'Failed to remove listing.');
     } finally {
       setDeleteLoading(false);
+    }
+  };
+
+  const openHandoverModal = (item) => {
+    setHandoverItem(item);
+    setHandoverToken(item.activeClaim?.qrSecurityToken || '');
+    setHandoverNotes('');
+    setHandoverBeneficiaries(item.quantity?.toString() || '');
+    setHandoverError('');
+    setHandoverSuccess('');
+  };
+
+  const handleConfirmHandover = async (e) => {
+    e.preventDefault();
+    if (!handoverItem) return;
+    if (!handoverToken.trim()) {
+      setHandoverError("Please enter or scan the representative's QR security token.");
+      return;
+    }
+
+    setHandoverError('');
+    setHandoverLoading(true);
+
+    try {
+      const res = await axios.post('/api/collections/confirm-qr', {
+        qrSecurityToken: handoverToken.trim(),
+        notes: handoverNotes.trim(),
+        beneficiariesServedEstimate: parseInt(handoverBeneficiaries, 10) || undefined,
+        finalizeComplete: true,
+      });
+
+      setHandoverSuccess(res.data.message || 'Collection verified and completed successfully.');
+      fetchDonations();
+      setTimeout(() => {
+        setHandoverItem(null);
+        setHandoverSuccess('');
+      }, 2500);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to confirm collection.';
+      if (err.response?.data?.alreadyCollected || msg.toLowerCase().includes('already been confirmed')) {
+        setHandoverError('This collection has already been confirmed.');
+      } else {
+        setHandoverError(msg);
+      }
+    } finally {
+      setHandoverLoading(false);
     }
   };
 
@@ -257,8 +312,8 @@ export default function MyDonations() {
                         ? 'success'
                         : ['CLAIMED', 'PICKUP_PENDING'].includes(item.status)
                         ? 'warning'
-                        : item.status === 'COMPLETED'
-                        ? 'neutral'
+                        : ['COLLECTED', 'COMPLETED'].includes(item.status)
+                        ? 'success'
                         : 'neutral'
                     }
                   >
@@ -287,15 +342,37 @@ export default function MyDonations() {
                   </p>
                 </div>
 
-                {item.status === 'CLAIMED' && (
-                  <div className="mb-4 text-xs text-[#966817] bg-[#FDF6EA] border border-[#F4DCAD] p-2.5 rounded">
-                    Claimed by: <strong>{item.claimedBy?.name || 'Recipient Organization'}</strong>
+                {['CLAIMED', 'PICKUP_PENDING'].includes(item.status) && (
+                  <div className="mb-4 text-xs text-[#966817] bg-[#FDF6EA] border border-[#F4DCAD] p-2.5 rounded space-y-1">
+                    <p className="font-bold text-[#805510]">
+                      Claimed by: {item.claimedBy?.name || item.activeClaim?.recipient?.name || 'Recipient Organization'}
+                    </p>
+                    {item.activeClaim?.representativeName && (
+                      <p className="text-[11px] text-[#735118]">
+                        Representative: <strong>{item.activeClaim.representativeName}</strong>
+                        {item.activeClaim.representativeContact ? ` (${item.activeClaim.representativeContact})` : ''}
+                      </p>
+                    )}
+                    {item.activeClaim?.scheduledPickupTime && (
+                      <p className="text-[11px] text-[#735118]">
+                        Scheduled: {new Date(item.activeClaim.scheduledPickupTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {['COLLECTED', 'COMPLETED'].includes(item.status) && (
+                  <div className="mb-4 text-xs text-[#2F6B4F] bg-[#EAF2EC] border border-[#7FAF78] p-2.5 rounded">
+                    <p className="font-bold">✓ Collection Confirmed</p>
+                    <p className="text-[11px] text-[#3D7A5C] mt-0.5">
+                      Handover verified and recorded via secure QR token.
+                    </p>
                   </div>
                 )}
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-3 border-t border-[#EBEFEB] flex justify-between items-center gap-2">
+              <div className="pt-3 border-t border-[#EBEFEB] flex flex-wrap justify-between items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setViewItem(item)}
@@ -304,7 +381,18 @@ export default function MyDonations() {
                   View Details
                 </button>
 
-                <div className="flex gap-2">
+                <div className="flex gap-2 items-center">
+                  {['CLAIMED', 'PICKUP_PENDING'].includes(item.status) && (
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => openHandoverModal(item)}
+                      className="text-xs px-2.5 py-1 shadow-sm"
+                    >
+                      Confirm Handover (QR)
+                    </Button>
+                  )}
+
                   {item.status === 'AVAILABLE' && (
                     <Button
                       type="button"
@@ -612,6 +700,144 @@ export default function MyDonations() {
                 {deleteLoading ? 'Processing...' : deleteItem.status === 'AVAILABLE' ? 'Yes, Delete Listing' : 'Yes, Cancel Listing'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* HANDOVER CONFIRMATION MODAL */}
+      {handoverItem && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full p-6 relative border border-[#DDE3DD] space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-start pb-3 border-b border-[#DDE3DD]">
+              <div>
+                <h3 className="text-base font-bold text-[#1F2924]">Confirm Handover via QR</h3>
+                <p className="text-xs text-[#68736D]">
+                  Verify the recipient representative's QR security token upon arrival.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHandoverItem(null)}
+                className="text-[#68736D] hover:text-[#1F2924] text-lg font-bold px-2 py-0.5 rounded"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Statutory Notices */}
+            <div className="p-3 bg-[#F4F8F5] border border-[#DDE3DD] rounded text-xs text-[#1F2924] space-y-1">
+              <p className="font-semibold text-[#2F6B4F]">Notice Regarding Collection:</p>
+              <p className="text-[#68736D] text-[11px] leading-relaxed">
+                FOODLINK does not provide delivery volunteers. The recipient organization sends its own designated representative to inspect and collect surplus food. FOODLINK does not certify food safety.
+              </p>
+            </div>
+
+            {/* Listing & Representative Information */}
+            <div className="p-3 bg-[#F8FAF9] border border-[#DDE3DD] rounded text-xs space-y-1.5">
+              <p className="flex justify-between">
+                <span className="text-[#68736D]">Food Item:</span>
+                <strong>{handoverItem.foodName} ({handoverItem.quantity} {handoverItem.unit})</strong>
+              </p>
+              <p className="flex justify-between">
+                <span className="text-[#68736D]">Recipient Organization:</span>
+                <strong>{handoverItem.claimedBy?.name || handoverItem.activeClaim?.recipient?.name || 'Recipient Organization'}</strong>
+              </p>
+              {handoverItem.activeClaim?.representativeName && (
+                <p className="flex justify-between">
+                  <span className="text-[#68736D]">Designated Representative:</span>
+                  <strong>{handoverItem.activeClaim.representativeName}</strong>
+                </p>
+              )}
+              {handoverItem.activeClaim?.representativeContact && (
+                <p className="flex justify-between">
+                  <span className="text-[#68736D]">Representative Contact:</span>
+                  <span>{handoverItem.activeClaim.representativeContact}</span>
+                </p>
+              )}
+              {handoverItem.activeClaim?.vehicleNumber && (
+                <p className="flex justify-between">
+                  <span className="text-[#68736D]">Vehicle Number:</span>
+                  <span>{handoverItem.activeClaim.vehicleNumber}</span>
+                </p>
+              )}
+            </div>
+
+            {handoverError && (
+              <div className="p-3 bg-[#FDF0F0] border border-[#F5C2C2] text-xs font-semibold text-[#C94C4C] rounded-md">
+                {handoverError}
+              </div>
+            )}
+
+            {handoverSuccess && (
+              <div className="p-3 bg-[#EAF2EC] border border-[#7FAF78] text-xs font-semibold text-[#2F6B4F] rounded-md">
+                ✓ {handoverSuccess}
+              </div>
+            )}
+
+            {!handoverSuccess && (
+              <form onSubmit={handleConfirmHandover} className="space-y-4">
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <label htmlFor="qrTokenInput" className="block text-xs font-semibold text-[#1F2924]">
+                      Representative QR Security Token *
+                    </label>
+                    {handoverItem.activeClaim?.qrSecurityToken && handoverToken !== handoverItem.activeClaim.qrSecurityToken && (
+                      <button
+                        type="button"
+                        onClick={() => setHandoverToken(handoverItem.activeClaim.qrSecurityToken)}
+                        className="text-[11px] text-[#2F6B4F] hover:underline font-medium"
+                      >
+                        Autofill from Claim
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="qrTokenInput"
+                    type="text"
+                    value={handoverToken}
+                    onChange={(e) => setHandoverToken(e.target.value)}
+                    placeholder="Enter or paste the token displayed on representative's QR screen"
+                    className="block w-full font-mono text-xs rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-[#1F2924] focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                    required
+                  />
+                  <p className="text-[11px] text-[#68736D] mt-1">
+                    The representative displays this code on their FoodLink claim pass upon arrival.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="handoverNotes" className="block text-xs font-semibold text-[#1F2924] mb-1">
+                    Handover Notes (Optional)
+                  </label>
+                  <input
+                    id="handoverNotes"
+                    type="text"
+                    value={handoverNotes}
+                    onChange={(e) => setHandoverNotes(e.target.value)}
+                    placeholder="e.g., Clean food packages handed over to representative"
+                    className="block w-full text-xs rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-[#1F2924] focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                  />
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2 border-t border-[#DDE3DD]">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setHandoverItem(null)}
+                    disabled={handoverLoading}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={handoverLoading}
+                  >
+                    {handoverLoading ? 'Verifying QR Token...' : 'Verify & Confirm Handover'}
+                  </Button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

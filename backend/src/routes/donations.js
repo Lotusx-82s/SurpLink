@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const Donation = require('../models/Donation');
+const Claim = require('../models/Claim');
 const DonorProfile = require('../models/DonorProfile');
 const RecipientProfile = require('../models/RecipientProfile');
 const User = require('../models/User');
@@ -470,9 +471,45 @@ router.get('/available', optionalAuth, async (req, res) => {
 // ==========================================
 router.get('/my', requireAuth, requireRole('DONOR'), async (req, res) => {
   try {
-    const donations = await Donation.find({ donorId: req.user._id })
+    const rawDonations = await Donation.find({ donorId: req.user._id })
       .populate('claimedBy', 'name email phone')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const donationIds = rawDonations.map((d) => d._id);
+    const claims = await Claim.find({
+      donationId: { $in: donationIds },
+      status: { $in: ['CLAIMED', 'PICKUP_PENDING', 'COLLECTED'] },
+    })
+      .populate('recipientId', 'name email phone')
+      .lean();
+
+    const claimsByDonation = {};
+    for (const c of claims) {
+      claimsByDonation[c.donationId.toString()] = c;
+    }
+
+    const donations = rawDonations.map((d) => {
+      const claim = claimsByDonation[d._id.toString()];
+      return {
+        ...d,
+        activeClaim: claim
+          ? {
+              _id: claim._id,
+              status: claim.status,
+              representative: claim.representative,
+              representativeName: claim.representative?.fullName || 'Recipient Representative',
+              representativeContact: claim.representative?.contactNumber || '',
+              vehicleNumber: claim.representative?.vehicleNumber || '',
+              expectedPickupTime: claim.expectedPickupTime,
+              scheduledPickupTime: claim.scheduledPickupTime,
+              qrSecurityToken: claim.qrSecurityToken,
+              recipient: claim.recipientId,
+              notes: claim.notes,
+            }
+          : null,
+      };
+    });
 
     return res.status(200).json({ donations });
   } catch (error) {

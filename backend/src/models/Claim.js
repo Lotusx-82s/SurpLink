@@ -6,43 +6,83 @@ const ClaimSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Donation',
       required: true,
+      index: true,
     },
     recipientId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      index: true,
     },
     donorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      index: true,
     },
     status: {
       type: String,
-      enum: ['CLAIMED', 'PICKUP_PENDING', 'COLLECTED', 'CANCELLED'],
+      enum: ['CLAIMED', 'PICKUP_PENDING', 'COLLECTED', 'CANCELLED', 'EXPIRED'],
       default: 'CLAIMED',
       required: true,
+      index: true,
     },
     representative: {
-      fullName: { type: String, required: true },
-      contactNumber: { type: String, required: true },
-      governmentIdType: { type: String },
-      governmentIdNumber: { type: String },
-      vehicleNumber: { type: String },
+      fullName: { type: String, required: true, trim: true },
+      contactNumber: { type: String, required: true, trim: true },
+      governmentIdType: { type: String, trim: true, default: '' },
+      governmentIdNumber: { type: String, trim: true, default: '' },
+      vehicleNumber: { type: String, trim: true, default: '' },
+    },
+    claimedAt: {
+      type: Date,
+      default: Date.now,
     },
     expectedPickupTime: {
       type: Date,
       required: true,
     },
+    scheduledPickupTime: {
+      type: Date,
+      default: function () {
+        return this.expectedPickupTime;
+      },
+    },
     qrSecurityToken: {
       type: String,
       required: true,
       unique: true,
+      index: true,
     },
-    notes: String,
+    notes: {
+      type: String,
+      trim: true,
+      default: '',
+    },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
+
+// Virtual getters for specification compliance
+ClaimSchema.virtual('representativeName').get(function () {
+  return this.representative?.fullName || '';
+});
+
+ClaimSchema.virtual('representativeContact').get(function () {
+  return this.representative?.contactNumber || '';
+});
+
+ClaimSchema.virtual('claimStatus')
+  .get(function () {
+    return this.status;
+  })
+  .set(function (val) {
+    this.status = val;
+  });
 
 ClaimSchema.index({ donationId: 1, recipientId: 1 });
 

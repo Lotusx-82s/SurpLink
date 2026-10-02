@@ -7,37 +7,55 @@ const CollectionRecordSchema = new mongoose.Schema(
       ref: 'Donation',
       required: true,
       unique: true,
+      index: true,
     },
     claimId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Claim',
       required: true,
+      unique: true,
+      index: true,
     },
     donorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      index: true,
     },
     recipientId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-    },
-    qrSecurityToken: {
-      type: String,
-      required: true,
+      index: true,
     },
     collectedAt: {
       type: Date,
       default: Date.now,
+      required: true,
+    },
+    verificationReference: {
+      type: String,
+      required: true,
+      unique: true,
+      index: true,
+    },
+    qrSecurityToken: {
+      type: String,
+      required: true,
+      index: true,
+    },
+    checklistAcknowledgement: {
+      verified: { type: Boolean, default: true },
+      verifiedAt: { type: Date, default: Date.now },
+      verifiedBy: { type: String, default: '' },
+      itemsCheckedCount: { type: Number, default: 0 },
+      totalItemsCount: { type: Number, default: 0 },
+      notes: { type: String, default: '' },
     },
     representative: {
-      fullName: String,
-      contactNumber: String,
-    },
-    checklistVerified: {
-      type: Boolean,
-      default: true,
+      representativeName: { type: String, trim: true },
+      representativeContact: { type: String, trim: true },
+      vehicleNumber: { type: String, trim: true },
     },
     quantityCollected: {
       type: Number,
@@ -52,7 +70,24 @@ const CollectionRecordSchema = new mongoose.Schema(
       default: 0,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
+
+// Backward compatibility virtuals for representative
+CollectionRecordSchema.virtual('representative.fullName').get(function () {
+  return this.representative?.representativeName || '';
+});
+CollectionRecordSchema.virtual('representative.contactNumber').get(function () {
+  return this.representative?.representativeContact || '';
+});
+
+// Backward compatibility for checklistVerified boolean
+CollectionRecordSchema.virtual('checklistVerified').get(function () {
+  return this.checklistAcknowledgement?.verified !== false;
+});
 
 module.exports = mongoose.model('CollectionRecord', CollectionRecordSchema);
