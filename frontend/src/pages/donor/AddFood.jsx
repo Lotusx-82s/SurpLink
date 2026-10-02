@@ -96,12 +96,13 @@ export default function AddFood() {
   const [availableUntilDateTime, setAvailableUntilDateTime] = useState(toDateTimeLocal(defaultAvailableUntil));
 
   // Pickup Window
+  const currentHour = now.getHours();
   const [pickupDate, setPickupDate] = useState(toDateInput(now));
   const [pickupStartTime, setPickupStartTime] = useState(
-    `${String(now.getHours()).padStart(2, '0')}:00`
+    `${String(currentHour).padStart(2, '0')}:00`
   );
   const [pickupEndTime, setPickupEndTime] = useState(
-    `${String((now.getHours() + 3) % 24).padStart(2, '0')}:00`
+    currentHour >= 22 ? '23:59' : `${String(currentHour + 2).padStart(2, '0')}:00`
   );
 
   // Address & Location
@@ -183,6 +184,28 @@ export default function AddFood() {
       return;
     }
 
+    // Date/time consistency validation
+    const prepDate = new Date(preparationDateTime);
+    const bestBeforeDate = new Date(bestBeforeDateTime);
+    const availableUntilDate = new Date(availableUntilDateTime);
+    const pickupStartDate = new Date(`${pickupDate}T${pickupStartTime}`);
+    const pickupEndDate = new Date(`${pickupDate}T${pickupEndTime}`);
+
+    if (pickupEndDate <= pickupStartDate) {
+      setError('Pickup end time must be after pickup start time.');
+      return;
+    }
+
+    if (pickupStartDate > availableUntilDate) {
+      setError('Pickup start time cannot be after the food availability window ends.');
+      return;
+    }
+
+    if (pickupEndDate > bestBeforeDate) {
+      setError('Pickup window cannot extend beyond the best-before / use-by date and time.');
+      return;
+    }
+
     setError('');
     setLoading(true);
 
@@ -201,6 +224,8 @@ export default function AddFood() {
         pickupDate,
         pickupStartTime,
         pickupEndTime,
+        pickupStartDateTime: new Date(`${pickupDate}T${pickupStartTime}`),
+        pickupEndDateTime: new Date(`${pickupDate}T${pickupEndTime}`),
         pickupAddress: {
           street: street.trim(),
           city: city.trim(),

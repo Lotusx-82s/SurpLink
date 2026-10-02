@@ -60,6 +60,8 @@ const validateDonationDates = ({
   pickupDate,
   pickupStartTime,
   pickupEndTime,
+  pickupStartDateTime,
+  pickupEndDateTime,
 }) => {
   const now = new Date();
 
@@ -105,8 +107,15 @@ const validateDonationDates = ({
   const cleanStartTime = pickupStartTime.toString().includes('T') ? pickupStartTime.split('T')[1].slice(0, 5) : pickupStartTime.toString().trim();
   const cleanEndTime = pickupEndTime.toString().includes('T') ? pickupEndTime.split('T')[1].slice(0, 5) : pickupEndTime.toString().trim();
 
-  const pickupStart = new Date(`${cleanDate}T${cleanStartTime}:00`);
-  const pickupEnd = new Date(`${cleanDate}T${cleanEndTime}:00`);
+  const pickupStart =
+    pickupStartDateTime && !isNaN(new Date(pickupStartDateTime).getTime())
+      ? new Date(pickupStartDateTime)
+      : new Date(`${cleanDate}T${cleanStartTime}:00`);
+
+  const pickupEnd =
+    pickupEndDateTime && !isNaN(new Date(pickupEndDateTime).getTime())
+      ? new Date(pickupEndDateTime)
+      : new Date(`${cleanDate}T${cleanEndTime}:00`);
 
   if (isNaN(pickupStart.getTime()) || isNaN(pickupEnd.getTime())) {
     return 'Invalid pickup date or time format.';
@@ -323,6 +332,8 @@ router.post('/', requireAuth, requireRole('DONOR'), async (req, res) => {
       pickupDate,
       pickupStartTime,
       pickupEndTime,
+      pickupStartDateTime,
+      pickupEndDateTime,
       pickupAddress,
       longitude,
       latitude,
@@ -385,6 +396,8 @@ router.post('/', requireAuth, requireRole('DONOR'), async (req, res) => {
       pickupDate,
       pickupStartTime,
       pickupEndTime,
+      pickupStartDateTime,
+      pickupEndDateTime,
     });
 
     if (typeof dateValidation === 'string') {
@@ -513,6 +526,8 @@ router.put('/:id', requireAuth, requireRole('DONOR'), async (req, res) => {
       pickupDate,
       pickupStartTime,
       pickupEndTime,
+      pickupStartDateTime,
+      pickupEndDateTime,
       pickupAddress,
       longitude,
       latitude,
@@ -600,6 +615,8 @@ router.put('/:id', requireAuth, requireRole('DONOR'), async (req, res) => {
       pickupDate: newPickupDate,
       pickupStartTime: newPickupStart,
       pickupEndTime: newPickupEnd,
+      pickupStartDateTime,
+      pickupEndDateTime,
     });
 
     if (typeof dateValidation === 'string') {
