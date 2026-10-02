@@ -1,12 +1,15 @@
 const cloudinary = require('cloudinary').v2;
 
-const clean = (val) => (typeof val === 'string' ? val.trim().replace(/^['"]|['"]$/g, '') : val);
+const clean = (val) => (typeof val === 'string' ? val.trim().replace(/^['"]|['"]$/g, '') : '');
 
 const parseCloudinaryUrl = (rawUrl) => {
   if (!rawUrl) return null;
-  const cleaned = clean(rawUrl);
-  // Match cloudinary://<api_key>:<api_secret>@<cloud_name>
-  const match = cleaned.match(/^cloudinary:\/\/([^:]+):([^@]+)@(.+)$/);
+  let s = clean(rawUrl);
+  // Strip "export CLOUDINARY_URL=" or "CLOUDINARY_URL=" prefix if accidentally pasted into value
+  s = s.replace(/^(export\s+)?CLOUDINARY_URL\s*=\s*/i, '').trim();
+  // Strip trailing slashes or query parameters
+  s = s.replace(/\/+$/, '');
+  const match = s.match(/cloudinary:\/\/([^:]+):([^@]+)@([^\/\?#]+)/i);
   if (match) {
     return {
       api_key: match[1].trim(),
@@ -18,22 +21,16 @@ const parseCloudinaryUrl = (rawUrl) => {
 };
 
 const parsedUrl = parseCloudinaryUrl(process.env.CLOUDINARY_URL);
+const cloudName = parsedUrl?.cloud_name || clean(process.env.CLOUDINARY_CLOUD_NAME);
+const apiKey = parsedUrl?.api_key || clean(process.env.CLOUDINARY_API_KEY);
+const apiSecret = parsedUrl?.api_secret || clean(process.env.CLOUDINARY_API_SECRET);
 
-if (parsedUrl) {
-  cloudinary.config({
-    cloud_name: parsedUrl.cloud_name,
-    api_key: parsedUrl.api_key,
-    api_secret: parsedUrl.api_secret,
-    secure: true,
-  });
-} else {
-  cloudinary.config({
-    cloud_name: clean(process.env.CLOUDINARY_CLOUD_NAME),
-    api_key: clean(process.env.CLOUDINARY_API_KEY),
-    api_secret: clean(process.env.CLOUDINARY_API_SECRET),
-    secure: true,
-  });
-}
+cloudinary.config({
+  cloud_name: cloudName || undefined,
+  api_key: apiKey || undefined,
+  api_secret: apiSecret || undefined,
+  secure: true,
+});
 
 const isCloudinaryConfigured = () => {
   const cfg = cloudinary.config();
