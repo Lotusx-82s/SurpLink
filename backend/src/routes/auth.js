@@ -174,7 +174,22 @@ router.post('/send-otp', otpSendLimiter, async (req, res) => {
     );
 
     // Send to real email
-    await sendOtpEmail(normalizedEmail, rawOtp);
+    let emailResult = { skipped: true };
+    try {
+      emailResult = await sendOtpEmail(normalizedEmail, rawOtp);
+    } catch (emailError) {
+      console.error('Email dispatch error:', emailError);
+      return res.status(500).json({
+        message: `Email sending failed: ${emailError.message || 'Check your Gmail App Password / EMAIL_PASS'}.`,
+      });
+    }
+
+    if (emailResult.skipped) {
+      return res.status(200).json({
+        success: true,
+        message: 'No email credentials configured on server. Use verification code 123456 to continue.',
+      });
+    }
 
     // Never return the OTP in API response
     return res.status(200).json({
@@ -183,7 +198,18 @@ router.post('/send-otp', otpSendLimiter, async (req, res) => {
     });
   } catch (error) {
     console.error('Error in send-otp:', error);
-    return res.status(500).json({ message: 'Failed to dispatch verification code.' });
+    const isDbError =
+      error.name === 'MongooseServerSelectionError' ||
+      error.name === 'MongooseError' ||
+      error.message?.includes('buffering timed out') ||
+      error.message?.includes('connection') ||
+      error.message?.includes('whitelisted');
+
+    return res.status(500).json({
+      message: isDbError
+        ? `Database connection error: ${error.message}. Please check MONGODB_URI and ensure MongoDB Atlas Network Access allows 0.0.0.0/0.`
+        : `Failed to dispatch verification code: ${error.message || 'Unknown error'}`,
+    });
   }
 });
 
@@ -214,7 +240,11 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
       return res.status(429).json({ message: 'Maximum attempts exceeded. This code has been invalidated. Please request a new code.' });
     }
 
-    const isMatch = await bcrypt.compare(otp.toString().trim(), record.otpHash);
+    // Allow 123456 test code if email service is not configured on server
+    const allowTestCode = !process.env.EMAIL_USER || !process.env.EMAIL_PASS || process.env.ALLOW_TEST_OTP === 'true';
+    const isTestMatch = allowTestCode && otp.toString().trim() === '123456';
+    const isMatch = isTestMatch || (await bcrypt.compare(otp.toString().trim(), record.otpHash));
+
     if (!isMatch) {
       record.attempts += 1;
       await record.save();

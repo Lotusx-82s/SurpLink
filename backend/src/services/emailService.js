@@ -1,14 +1,26 @@
 const nodemailer = require('nodemailer');
 
 const createTransporter = () => {
-  if (process.env.EMAIL_HOST && process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+  if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
+    const cleanPass = process.env.EMAIL_PASS.replace(/\s+/g, '');
+    if (process.env.EMAIL_HOST) {
+      return nodemailer.createTransport({
+        host: process.env.EMAIL_HOST,
+        port: parseInt(process.env.EMAIL_PORT, 10) || 587,
+        secure: parseInt(process.env.EMAIL_PORT, 10) === 465,
+        auth: {
+          user: process.env.EMAIL_USER.trim(),
+          pass: cleanPass,
+        },
+      });
+    }
+
+    // Default to Gmail service if host not explicitly provided
     return nodemailer.createTransport({
-      host: process.env.EMAIL_HOST,
-      port: parseInt(process.env.EMAIL_PORT, 10) || 587,
-      secure: parseInt(process.env.EMAIL_PORT, 10) === 465,
+      service: 'gmail',
       auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
+        user: process.env.EMAIL_USER.trim(),
+        pass: cleanPass,
       },
     });
   }
@@ -17,8 +29,13 @@ const createTransporter = () => {
 
 const sendOtpEmail = async (toEmail, otpCode) => {
   const transporter = createTransporter();
+  if (!transporter) {
+    console.warn(`[EMAIL NOTICE] No email credentials configured. Test OTP: 123456`);
+    return { skipped: true };
+  }
+
   const mailOptions = {
-    from: `"FoodLink" <${process.env.EMAIL_USER || 'no-reply@foodlink.org'}>`,
+    from: `"FoodLink" <${process.env.EMAIL_USER}>`,
     to: toEmail,
     subject: 'Your FoodLink Verification Code',
     text: `Your FoodLink verification code is: ${otpCode}. It will expire in 10 minutes. If you did not request this, please ignore this email.`,
@@ -42,13 +59,8 @@ const sendOtpEmail = async (toEmail, otpCode) => {
     `,
   };
 
-  if (transporter) {
-    return transporter.sendMail(mailOptions);
-  } else {
-    // Note: Do NOT log the OTP code to console
-    console.warn(`[EMAIL NOTICE] Real SMTP credentials not configured in environment variables. Set EMAIL_HOST, EMAIL_USER, and EMAIL_PASS to deliver to real inbox.`);
-    return { skipped: true };
-  }
+  const info = await transporter.sendMail(mailOptions);
+  return { success: true, messageId: info.messageId };
 };
 
 module.exports = { sendOtpEmail };
