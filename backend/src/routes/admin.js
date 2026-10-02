@@ -64,4 +64,34 @@ router.get('/collections', async (req, res) => {
   }
 });
 
+// GET /api/admin/volunteers
+router.get('/volunteers', async (req, res) => {
+  try {
+    const VolunteerProfile = require('../models/VolunteerProfile');
+    const volunteers = await VolunteerProfile.find()
+      .populate('userId', 'email phone accountStatus createdAt')
+      .populate('activeAssignmentId')
+      .sort({ createdAt: -1 });
+    return res.status(200).json({ volunteers });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to fetch volunteers: ' + error.message });
+  }
+});
+
+// GET /api/admin/volunteer-requests
+router.get('/volunteer-requests', async (req, res) => {
+  try {
+    const VolunteerRequest = require('../models/VolunteerRequest');
+    const requests = await VolunteerRequest.find()
+      .populate('donationId')
+      .populate('recipientId', 'name email phone')
+      .populate('assignedVolunteerId', 'name email phone')
+      .populate('claimId')
+      .sort({ requestedAt: -1 });
+    return res.status(200).json({ requests });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to fetch volunteer requests: ' + error.message });
+  }
+});
+
 module.exports = router;

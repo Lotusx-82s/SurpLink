@@ -17,6 +17,8 @@ const notificationsRouter = require('./routes/notifications');
 const adminRouter = require('./routes/admin');
 const recipientsRouter = require('./routes/recipients');
 const leaderboardRouter = require('./routes/leaderboard');
+const volunteerRequestsRouter = require('./routes/volunteerRequests');
+const volunteerRouter = require('./routes/volunteer');
 
 const app = express();
 
@@ -67,6 +69,8 @@ app.use('/api/notifications', notificationsRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/recipients', recipientsRouter);
 app.use('/api/leaderboard', leaderboardRouter);
+app.use('/api/volunteer-requests', volunteerRequestsRouter);
+app.use('/api/volunteer', volunteerRouter);
 
 // Global error handler
 app.use((err, req, res, next) => {

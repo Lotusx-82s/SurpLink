@@ -8,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
 const DonorProfile = require('../models/DonorProfile');
 const RecipientProfile = require('../models/RecipientProfile');
+const VolunteerProfile = require('../models/VolunteerProfile');
 const Otp = require('../models/Otp');
 const AadhaarSession = require('../models/AadhaarSession');
 const aadhaarService = require('../services/aadhaarService');
@@ -590,9 +591,9 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ message: 'Email, password, and role are required.' });
     }
 
-    // Role validation: Only DONOR or RECIPIENT can register publicly
-    if (!['DONOR', 'RECIPIENT'].includes(role)) {
-      return res.status(400).json({ message: 'Registration must specify a valid role: DONOR or RECIPIENT.' });
+    // Role validation: DONOR, RECIPIENT, or VOLUNTEER
+    if (!['DONOR', 'RECIPIENT', 'VOLUNTEER'].includes(role)) {
+      return res.status(400).json({ message: 'Registration must specify a valid role: DONOR, RECIPIENT, or VOLUNTEER.' });
     }
 
     // Phone validation
@@ -821,6 +822,15 @@ router.post('/register', async (req, res) => {
           return res.status(400).json({ message: 'Receiving time is required.' });
         }
       }
+    } else if (role === 'VOLUNTEER') {
+      const volName = (fullName || req.body.name || '').trim();
+      if (!volName) {
+        return res.status(400).json({ message: 'Full name is required for volunteer registration.' });
+      }
+      primaryName = volName;
+      if (!city || !city.trim()) {
+        return res.status(400).json({ message: 'City is required for volunteer service location.' });
+      }
     }
 
     // Hash password
@@ -957,6 +967,30 @@ router.post('/register', async (req, res) => {
           console.error('Failed to notify admins of new organization:', err.message);
         });
       }
+    } else if (role === 'VOLUNTEER') {
+      const radiusKm = Number(req.body.serviceRadius) || 15;
+      newProfile = await VolunteerProfile.create({
+        userId: newUser._id,
+        fullName: primaryName,
+        phone: phone.trim(),
+        city: city.trim(),
+        address: (street || req.body.address || '').trim(),
+        location: { type: 'Point', coordinates },
+        serviceRadius: radiusKm,
+        status: 'AVAILABLE',
+        verificationStatus: 'VERIFIED',
+        availableDays: Array.isArray(req.body.availableDays) && req.body.availableDays.length > 0
+          ? req.body.availableDays
+          : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+        availableTimeSlots: Array.isArray(req.body.availableTimeSlots) && req.body.availableTimeSlots.length > 0
+          ? req.body.availableTimeSlots
+          : ['MORNING', 'AFTERNOON', 'EVENING'],
+        transportationCapability: req.body.transportationCapability || 'BIKE',
+        emergencyContact: {
+          name: (req.body.emergencyContact?.name || '').trim(),
+          phone: (req.body.emergencyContact?.phone || '').trim(),
+        },
+      });
     }
 
     // Cleanup OTP record (Single use)
@@ -1027,6 +1061,8 @@ router.post('/login', loginLimiter, async (req, res) => {
       profile = await DonorProfile.findOne({ userId: user._id });
     } else if (user.role === 'RECIPIENT') {
       profile = await RecipientProfile.findOne({ userId: user._id });
+    } else if (user.role === 'VOLUNTEER') {
+      profile = await VolunteerProfile.findOne({ userId: user._id });
     }
 
     // Issue JWT
@@ -1069,6 +1105,8 @@ router.get('/me', requireAuth, async (req, res) => {
       profile = await DonorProfile.findOne({ userId: user._id });
     } else if (user.role === 'RECIPIENT') {
       profile = await RecipientProfile.findOne({ userId: user._id });
+    } else if (user.role === 'VOLUNTEER') {
+      profile = await VolunteerProfile.findOne({ userId: user._id });
     }
 
     return res.status(200).json({
@@ -1212,6 +1250,31 @@ router.patch('/profile', requireAuth, async (req, res) => {
         if (req.body.capacityOccupancy !== undefined) profile.capacityOccupancy = req.body.capacityOccupancy.toString().trim();
         if (req.body.typicalPeopleServed !== undefined) profile.typicalPeopleServed = req.body.typicalPeopleServed.toString().trim();
 
+        if (user.phone) {
+          profile.phone = user.phone;
+        }
+        await profile.save();
+      }
+    } else if (user.role === 'VOLUNTEER') {
+      const profile = await VolunteerProfile.findOne({ userId: user._id });
+      if (profile) {
+        if (req.body.fullName) profile.fullName = req.body.fullName.trim();
+        if (req.body.city) profile.city = req.body.city.trim();
+        if (req.body.address !== undefined) profile.address = req.body.address.trim();
+        if (req.body.serviceRadius !== undefined) profile.serviceRadius = Number(req.body.serviceRadius) || profile.serviceRadius;
+        if (req.body.transportationCapability) profile.transportationCapability = req.body.transportationCapability;
+        if (Array.isArray(req.body.availableDays)) profile.availableDays = req.body.availableDays;
+        if (Array.isArray(req.body.availableTimeSlots)) profile.availableTimeSlots = req.body.availableTimeSlots;
+        if (req.body.emergencyContact && typeof req.body.emergencyContact === 'object') {
+          if (req.body.emergencyContact.name !== undefined) profile.emergencyContact.name = req.body.emergencyContact.name.trim();
+          if (req.body.emergencyContact.phone !== undefined) profile.emergencyContact.phone = req.body.emergencyContact.phone.trim();
+        }
+        if (req.body.latitude !== undefined && req.body.longitude !== undefined) {
+          profile.location = {
+            type: 'Point',
+            coordinates: [parseFloat(req.body.longitude) || 0, parseFloat(req.body.latitude) || 0],
+          };
+        }
         if (user.phone) {
           profile.phone = user.phone;
         }

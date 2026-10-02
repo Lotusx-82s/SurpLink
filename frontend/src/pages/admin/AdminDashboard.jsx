@@ -11,6 +11,8 @@ export default function AdminDashboard() {
   const [donations, setDonations] = useState([]);
   const [claims, setClaims] = useState([]);
   const [collections, setCollections] = useState([]);
+  const [volunteers, setVolunteers] = useState([]);
+  const [volunteerRequests, setVolunteerRequests] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -19,12 +21,16 @@ export default function AdminDashboard() {
       axios.get('/api/admin/donations').catch(() => ({ data: { donations: [] } })),
       axios.get('/api/admin/claims').catch(() => ({ data: { claims: [] } })),
       axios.get('/api/admin/collections').catch(() => ({ data: { collections: [] } })),
+      axios.get('/api/admin/volunteers').catch(() => ({ data: { volunteers: [] } })),
+      axios.get('/api/admin/volunteer-requests').catch(() => ({ data: { requests: [] } })),
     ])
-      .then(([usersRes, donationsRes, claimsRes, collectionsRes]) => {
+      .then(([usersRes, donationsRes, claimsRes, collectionsRes, volRes, reqRes]) => {
         setUsers(usersRes.data.users || []);
         setDonations(donationsRes.data.donations || []);
         setClaims(claimsRes.data.claims || []);
         setCollections(collectionsRes.data.collections || []);
+        setVolunteers(volRes.data.volunteers || []);
+        setVolunteerRequests(reqRes.data.requests || []);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -43,13 +49,13 @@ export default function AdminDashboard() {
       ) : (
         <>
           {/* Metrics */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
             <Card>
               <div className="text-xs font-semibold text-[#68736D] uppercase">Registered Users</div>
               <div className="text-2xl font-bold text-[#1F2924] mt-1">{users.length}</div>
             </Card>
             <Card>
-              <div className="text-xs font-semibold text-[#68736D] uppercase">Total Food Listings</div>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Food Listings</div>
               <div className="text-2xl font-bold text-[#2F6B4F] mt-1">{donations.length}</div>
             </Card>
             <Card>
@@ -57,8 +63,16 @@ export default function AdminDashboard() {
               <div className="text-2xl font-bold text-[#D99A2B] mt-1">{claims.length}</div>
             </Card>
             <Card>
-              <div className="text-xs font-semibold text-[#68736D] uppercase">Completed Collections</div>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Collections</div>
               <div className="text-2xl font-bold text-[#3E8E5B] mt-1">{collections.length}</div>
+            </Card>
+            <Card>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Volunteers</div>
+              <div className="text-2xl font-bold text-purple-700 mt-1">{volunteers.length}</div>
+            </Card>
+            <Card>
+              <div className="text-xs font-semibold text-[#68736D] uppercase">Volunteer Requests</div>
+              <div className="text-2xl font-bold text-amber-700 mt-1">{volunteerRequests.length}</div>
             </Card>
           </div>
 
@@ -153,6 +167,58 @@ export default function AdminDashboard() {
                     <td className="px-4 py-3 text-[#68736D]">{col.recipientId?.email || 'Recipient'}</td>
                     <td className="px-4 py-3 text-[#1F2924]">{col.quantityCollected} {col.unit}</td>
                     <td className="px-4 py-3 text-[#68736D]">{new Date(col.collectedAt).toLocaleDateString()}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+
+          {/* Volunteers Table */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-3">Community Volunteers</h2>
+            {volunteers.length === 0 ? (
+              <EmptyState title="No volunteers registered yet." description="Community volunteers who register to assist collections will be listed here." />
+            ) : (
+              <Table headers={['Volunteer Name', 'City', 'Service Radius', 'Transport', 'Status', 'Completed']}>
+                {volunteers.map((v) => (
+                  <tr key={v._id} className="hover:bg-[#F7F5EF]/60">
+                    <td className="px-4 py-3 font-medium text-[#1F2924]">
+                      {v.fullName} <span className="text-xs text-gray-500 font-normal">({v.phone})</span>
+                    </td>
+                    <td className="px-4 py-3 text-[#68736D]">{v.city || 'N/A'}</td>
+                    <td className="px-4 py-3 text-[#68736D]">{v.serviceRadius || 15} km</td>
+                    <td className="px-4 py-3 text-[#68736D]">{v.transportationCapability}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={v.status === 'AVAILABLE' ? 'success' : v.status === 'BUSY' ? 'warning' : 'neutral'}>
+                        {v.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-[#1F2924] font-semibold">{v.completedAssignments || 0}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+
+          {/* Volunteer Requests Table */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-3">Volunteer Assistance Requests</h2>
+            {volunteerRequests.length === 0 ? (
+              <EmptyState title="No volunteer assistance requests yet." description="When recipient organizations request volunteer pickup assistance, they will appear here." />
+            ) : (
+              <Table headers={['Donation', 'Recipient', 'Reason', 'Assigned Volunteer', 'Status', 'Date']}>
+                {volunteerRequests.map((vr) => (
+                  <tr key={vr._id} className="hover:bg-[#F7F5EF]/60">
+                    <td className="px-4 py-3 font-medium text-[#1F2924]">{vr.donationId?.foodName || 'Listing'}</td>
+                    <td className="px-4 py-3 text-[#68736D]">{vr.recipientId?.name || vr.recipientId?.email || 'Recipient'}</td>
+                    <td className="px-4 py-3 text-[#68736D] text-xs">{vr.reason?.replace(/_/g, ' ')}</td>
+                    <td className="px-4 py-3 text-[#1F2924]">{vr.assignedVolunteerId?.name || 'Unassigned'}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={vr.status === 'COLLECTED' ? 'success' : vr.status === 'ACCEPTED' ? 'primary' : 'warning'}>
+                        {vr.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-[#68736D]">{new Date(vr.requestedAt).toLocaleDateString()}</td>
                   </tr>
                 ))}
               </Table>

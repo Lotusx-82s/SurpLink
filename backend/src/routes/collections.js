@@ -4,6 +4,8 @@ const Donation = require('../models/Donation');
 const Claim = require('../models/Claim');
 const Checklist = require('../models/Checklist');
 const CollectionRecord = require('../models/CollectionRecord');
+const VolunteerRequest = require('../models/VolunteerRequest');
+const VolunteerProfile = require('../models/VolunteerProfile');
 const Notification = require('../models/Notification');
 const notificationService = require('../services/notificationService');
 const { requireAuth } = require('../middleware/auth');
@@ -99,10 +101,11 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
       return res.status(404).json({ message: 'Donation associated with this claim not found.' });
     }
 
-    // 5. Verify authorization (Donor, Recipient, or Admin)
+    // 5. Verify authorization (Donor, Recipient, Assigned Volunteer, or Admin)
     const isAuthorized =
       claim.donorId._id.equals(req.user._id) ||
       claim.recipientId._id.equals(req.user._id) ||
+      (claim.volunteerId && claim.volunteerId.equals(req.user._id)) ||
       req.user.role === 'ADMIN';
 
     if (!isAuthorized) {
@@ -129,6 +132,9 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
       claimId: claim._id,
       donorId: claim.donorId._id,
       recipientId: claim.recipientId._id,
+      collectionMode: claim.collectionMode || 'RECIPIENT_REPRESENTATIVE',
+      volunteerId: claim.volunteerId || null,
+      volunteerRequestId: claim.volunteerRequestId || null,
       verificationReference: token,
       qrSecurityToken: token,
       collectedAt: now,
@@ -153,6 +159,30 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
     // 8. Backend-controlled state transitions
     claim.status = 'COLLECTED';
     await claim.save();
+
+    // If volunteer collection, update VolunteerRequest and VolunteerProfile
+    if (claim.volunteerRequestId) {
+      await VolunteerRequest.findByIdAndUpdate(claim.volunteerRequestId, {
+        status: 'COLLECTED',
+        completedAt: now,
+      });
+    }
+    if (claim.volunteerId) {
+      await VolunteerProfile.findOneAndUpdate(
+        { userId: claim.volunteerId },
+        {
+          $inc: { completedAssignments: 1 },
+          $set: { status: 'AVAILABLE', activeAssignmentId: null },
+        }
+      );
+      notificationService.notifyVolunteerCollectionCompleted(
+        claim.volunteerId,
+        claim.donationId,
+        collectionRecord
+      ).catch((err) => {
+        console.error('Failed to dispatch volunteer collection completed notification:', err.message);
+      });
+    }
 
     // If finalizeComplete requested or default collection lifecycle
     const targetDonationStatus = finalizeComplete ? 'COMPLETED' : 'COLLECTED';
@@ -199,6 +229,7 @@ router.get('/token-info/:token', requireAuth, async (req, res) => {
     const isAuthorized =
       claim.donorId._id.equals(req.user._id) ||
       claim.recipientId._id.equals(req.user._id) ||
+      (claim.volunteerId && claim.volunteerId.equals(req.user._id)) ||
       req.user.role === 'ADMIN';
 
     if (!isAuthorized) {

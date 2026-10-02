@@ -29,6 +29,20 @@ export default function MyClaims() {
   const [cancelClaimId, setCancelClaimId] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
+  // Volunteer Assistance Request State
+  const [isVolunteerModalOpen, setIsVolunteerModalOpen] = useState(false);
+  const [volunteerClaim, setVolunteerClaim] = useState(null);
+  const [volunteerReason, setVolunteerReason] = useState('NO_REPRESENTATIVE_AVAILABLE');
+  const [volunteerCustomReason, setVolunteerCustomReason] = useState('');
+  const [volunteerStartTime, setVolunteerStartTime] = useState('');
+  const [volunteerEndTime, setVolunteerEndTime] = useState('');
+  const [volunteerInstructions, setVolunteerInstructions] = useState('');
+  const [volunteerContactPerson, setVolunteerContactPerson] = useState('');
+  const [volunteerContactNumber, setVolunteerContactNumber] = useState('');
+  const [submittingVolReq, setSubmittingVolReq] = useState(false);
+  const [volReqError, setVolReqError] = useState('');
+  const [volReqSuccess, setVolReqSuccess] = useState('');
+
   const fetchClaims = () => {
     setLoading(true);
     axios
@@ -36,6 +50,63 @@ export default function MyClaims() {
       .then((res) => setClaims(res.data.claims || []))
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
+  };
+
+  const handleOpenVolunteerModal = (claim) => {
+    setVolunteerClaim(claim);
+    setVolunteerReason('NO_REPRESENTATIVE_AVAILABLE');
+    setVolunteerCustomReason('');
+    setVolunteerStartTime('');
+    setVolunteerEndTime('');
+    setVolunteerInstructions('');
+    setVolunteerContactPerson(claim.representative?.fullName || user?.name || '');
+    setVolunteerContactNumber(claim.representative?.contactNumber || user?.phone || '');
+    setVolReqError('');
+    setVolReqSuccess('');
+    setIsVolunteerModalOpen(true);
+  };
+
+  const handleRequestVolunteer = async (e) => {
+    e.preventDefault();
+    if (!volunteerClaim) return;
+    setSubmittingVolReq(true);
+    setVolReqError('');
+    setVolReqSuccess('');
+
+    try {
+      const res = await axios.post('/api/volunteer-requests', {
+        claimId: volunteerClaim._id,
+        reason: volunteerReason,
+        customReason: volunteerCustomReason,
+        pickupStartTime: volunteerStartTime,
+        pickupEndTime: volunteerEndTime,
+        additionalInstructions: volunteerInstructions,
+        contactPerson: volunteerContactPerson,
+        contactNumber: volunteerContactNumber,
+      });
+
+      setVolReqSuccess(res.data.message || 'Volunteer assistance requested successfully.');
+      setTimeout(() => {
+        setIsVolunteerModalOpen(false);
+        fetchClaims();
+      }, 1800);
+    } catch (err) {
+      setVolReqError(err.response?.data?.message || 'Failed to request volunteer assistance.');
+    } finally {
+      setSubmittingVolReq(false);
+    }
+  };
+
+  const handleCancelVolunteerRequest = async (requestId) => {
+    if (!window.confirm('Cancel this volunteer assistance request and revert to sending your own representative?')) {
+      return;
+    }
+    try {
+      await axios.post(`/api/volunteer-requests/${requestId}/cancel`);
+      fetchClaims();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to cancel volunteer request.');
+    }
   };
 
   useEffect(() => {
@@ -124,11 +195,11 @@ export default function MyClaims() {
       </div>
 
       {/* Operational Reminder Notice */}
-      <div className="mb-6 p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 leading-relaxed flex items-start gap-2.5">
-        <span className="text-base leading-none">⚠️</span>
+      <div className="mb-6 p-3.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-950 leading-relaxed flex items-start gap-2.5">
+        <span className="text-base leading-none">ℹ️</span>
         <div>
-          <strong className="block font-semibold">Important Operational Reminder:</strong>
-          FOODLINK does not provide a delivery volunteer. The recipient organization sends its own representative. The representative must review the donor's checklist on-site, verify food condition, and present the collection QR code to the donor.
+          <strong className="block font-semibold mb-0.5">Collection Assistance & Modes:</strong>
+          FOODLINK defaults to <strong>Mode A (Recipient's Own Representative)</strong> where your organization sends its designated representative. If your organization lacks an available representative, you can optionally request <strong>Mode B (FoodLink Volunteer Assistance)</strong> for any active claim.
         </div>
       </div>
 
@@ -145,7 +216,7 @@ export default function MyClaims() {
             <Card key={c._id} className="flex flex-col justify-between overflow-hidden shadow-sm">
               <div>
                 {/* Header */}
-                <div className="flex justify-between items-start mb-2">
+                <div className="flex justify-between items-start mb-1">
                   <div>
                     <h3 className="font-bold text-base text-[#1F2924]">
                       {c.donationId?.foodName || 'Surplus Food Listing'}
@@ -165,6 +236,26 @@ export default function MyClaims() {
                   >
                     {c.status}
                   </Badge>
+                </div>
+
+                {/* Collection Mode Indicator */}
+                <div className="flex items-center gap-1.5 my-2">
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+                      c.collectionMode === 'FOODLINK_VOLUNTEER'
+                        ? 'bg-purple-50 text-purple-700 border-purple-200'
+                        : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    }`}
+                  >
+                    {c.collectionMode === 'FOODLINK_VOLUNTEER'
+                      ? 'Mode B: FoodLink Volunteer'
+                      : 'Mode A: Own Representative'}
+                  </span>
+                  {c.volunteerRequestId?.status && (
+                    <span className="text-[10px] font-semibold text-gray-500">
+                      [{c.volunteerRequestId.status}]
+                    </span>
+                  )}
                 </div>
 
                 {/* Key Details */}
@@ -189,14 +280,35 @@ export default function MyClaims() {
                       {c.donationId?.pickupAddress?.city || 'Local Pickup'}
                     </span>
                   </p>
-                  <p className="flex justify-between border-t border-[#EBEFEB] pt-1">
-                    <span className="text-[#68736D]">Assigned Representative:</span>
-                    <strong className="text-gray-900">{c.representative?.fullName || c.representativeName}</strong>
-                  </p>
-                  <p className="flex justify-between">
-                    <span className="text-[#68736D]">Representative Contact:</span>
-                    <span>{c.representative?.contactNumber || c.representativeContact}</span>
-                  </p>
+
+                  {/* Representative / Volunteer Line */}
+                  {c.collectionMode === 'FOODLINK_VOLUNTEER' ? (
+                    <>
+                      <p className="flex justify-between border-t border-[#EBEFEB] pt-1">
+                        <span className="text-[#68736D]">Assigned Volunteer:</span>
+                        <strong className="text-purple-800">
+                          {c.volunteerId?.name || (c.volunteerRequestId?.assignedVolunteerId ? 'Volunteer Assigned' : 'Searching for Volunteer...')}
+                        </strong>
+                      </p>
+                      {c.volunteerId?.phone && (
+                        <p className="flex justify-between">
+                          <span className="text-[#68736D]">Volunteer Contact:</span>
+                          <span>{c.volunteerId.phone}</span>
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <p className="flex justify-between border-t border-[#EBEFEB] pt-1">
+                        <span className="text-[#68736D]">Assigned Representative:</span>
+                        <strong className="text-gray-900">{c.representative?.fullName || c.representativeName}</strong>
+                      </p>
+                      <p className="flex justify-between">
+                        <span className="text-[#68736D]">Representative Contact:</span>
+                        <span>{c.representative?.contactNumber || c.representativeContact}</span>
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 {/* Visual QR Code Display for Active Claims */}
@@ -250,6 +362,27 @@ export default function MyClaims() {
                       >
                         <span>📍</span> View Pickup Map & Route
                       </button>
+                    )}
+
+                    {/* Mode Assistance Switcher Option */}
+                    {c.collectionMode !== 'FOODLINK_VOLUNTEER' ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenVolunteerModal(c)}
+                        className="w-full text-center text-xs font-semibold text-purple-700 hover:bg-purple-100 py-1.5 bg-purple-50 border border-purple-200 rounded-md cursor-pointer flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <span>🤝</span> Need a FoodLink Volunteer?
+                      </button>
+                    ) : (
+                      c.volunteerRequestId && c.volunteerRequestId.status !== 'COLLECTED' && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelVolunteerRequest(c.volunteerRequestId._id || c.volunteerRequestId)}
+                          className="w-full text-center text-xs text-amber-700 hover:underline py-1 cursor-pointer"
+                        >
+                          Cancel Volunteer Request (Revert to Mode A)
+                        </button>
+                      )
                     )}
 
                     <Button
@@ -408,6 +541,150 @@ export default function MyClaims() {
         }
         organizationName={user?.profile?.organizationName || 'Your Organization'}
       />
+
+      {/* VOLUNTEER ASSISTANCE REQUEST MODAL */}
+      <Modal
+        isOpen={isVolunteerModalOpen}
+        onClose={() => setIsVolunteerModalOpen(false)}
+        title="Request FoodLink Volunteer Assistance"
+      >
+        {volReqSuccess ? (
+          <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold rounded-lg text-center">
+            {volReqSuccess}
+          </div>
+        ) : (
+          <form onSubmit={handleRequestVolunteer} className="space-y-4">
+            <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-900 leading-relaxed">
+              <strong>Optional Volunteer Assistance:</strong> FoodLink connects your organization with available verified community volunteers when you cannot arrange your own representative.
+            </div>
+
+            {volReqError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-xs font-semibold text-red-700 rounded-md">
+                {volReqError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Reason for Request <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={volunteerReason}
+                onChange={(e) => setVolunteerReason(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-purple-500"
+                required
+              >
+                <option value="NO_REPRESENTATIVE_AVAILABLE">No organization representative available</option>
+                <option value="EXISTING_VOLUNTEERS_UNAVAILABLE">Existing organization volunteers unavailable</option>
+                <option value="EMERGENCY_REQUIREMENT">Emergency requirement / urgent pickup</option>
+                <option value="DISTANCE_PICKUP_ASSISTANCE">Distance / pickup assistance required</option>
+                <option value="OTHER">Other reason (please specify)</option>
+              </select>
+            </div>
+
+            {volunteerReason === 'OTHER' && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Specify Reason <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={volunteerCustomReason}
+                  onChange={(e) => setVolunteerCustomReason(e.target.value)}
+                  placeholder="Explain why volunteer assistance is required"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-purple-500"
+                  required
+                />
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Preferred Pickup Start Time
+                </label>
+                <input
+                  type="time"
+                  value={volunteerStartTime}
+                  onChange={(e) => setVolunteerStartTime(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Preferred Pickup End Time
+                </label>
+                <input
+                  type="time"
+                  value={volunteerEndTime}
+                  onChange={(e) => setVolunteerEndTime(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Recipient Contact Person
+                </label>
+                <input
+                  type="text"
+                  value={volunteerContactPerson}
+                  onChange={(e) => setVolunteerContactPerson(e.target.value)}
+                  placeholder="Coordinator name"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Coordinator Phone Number
+                </label>
+                <input
+                  type="text"
+                  value={volunteerContactNumber}
+                  onChange={(e) => setVolunteerContactNumber(e.target.value)}
+                  placeholder="Contact phone"
+                  className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md"
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Additional Instructions for Volunteer
+              </label>
+              <textarea
+                value={volunteerInstructions}
+                onChange={(e) => setVolunteerInstructions(e.target.value)}
+                placeholder="e.g. Please bring clean thermal containers, gate #2 entrance"
+                rows={2}
+                className="w-full px-3 py-2 text-xs border border-gray-300 rounded-md focus:outline-none focus:ring-1 focus:ring-purple-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setIsVolunteerModalOpen(false)}
+                disabled={submittingVolReq}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={submittingVolReq}
+              >
+                {submittingVolReq ? 'Searching Volunteers...' : 'Request Volunteer'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

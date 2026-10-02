@@ -347,9 +347,18 @@ export default function MyDonations() {
                     <p className="font-bold text-[#805510]">
                       Claimed by: {item.claimedBy?.name || item.activeClaim?.recipient?.name || 'Recipient Organization'}
                     </p>
+                    <p className="text-[11px] font-semibold text-[#805510]">
+                      Collection Mode:{' '}
+                      <span className="font-normal">
+                        {item.activeClaim?.collectionMode === 'FOODLINK_VOLUNTEER'
+                          ? 'FoodLink Volunteer Assistance'
+                          : 'Recipient Representative'}
+                      </span>
+                    </p>
                     {item.activeClaim?.representativeName && (
                       <p className="text-[11px] text-[#735118]">
-                        Representative: <strong>{item.activeClaim.representativeName}</strong>
+                        {item.activeClaim?.collectionMode === 'FOODLINK_VOLUNTEER' ? 'Volunteer: ' : 'Representative: '}
+                        <strong>{item.activeClaim.representativeName}</strong>
                         {item.activeClaim.representativeContact ? ` (${item.activeClaim.representativeContact})` : ''}
                       </p>
                     )}

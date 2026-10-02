@@ -19,6 +19,10 @@ import DiscoverFood from "./pages/recipient/DiscoverFood";
 import MyClaims from "./pages/recipient/MyClaims";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import Notifications from "./pages/Notifications";
+import VolunteerDashboard from "./pages/volunteer/VolunteerDashboard";
+import VolunteerAssignment from "./pages/volunteer/VolunteerAssignment";
+import VolunteerHistory from "./pages/volunteer/VolunteerHistory";
+import VolunteerProfile from "./pages/volunteer/VolunteerProfile";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
@@ -101,6 +105,40 @@ export default function App() {
               }
             />
 
+            {/* Volunteer routes - Protected (VOLUNTEER only) */}
+            <Route
+              path="/volunteer/dashboard"
+              element={
+                <ProtectedRoute allowedRoles={["VOLUNTEER"]}>
+                  <VolunteerDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/volunteer/assignment/:id"
+              element={
+                <ProtectedRoute allowedRoles={["VOLUNTEER"]}>
+                  <VolunteerAssignment />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/volunteer/history"
+              element={
+                <ProtectedRoute allowedRoles={["VOLUNTEER"]}>
+                  <VolunteerHistory />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/volunteer/profile"
+              element={
+                <ProtectedRoute allowedRoles={["VOLUNTEER"]}>
+                  <VolunteerProfile />
+                </ProtectedRoute>
+              }
+            />
+
             {/* Admin routes - Protected (ADMIN only) */}
             <Route
               path="/admin/dashboard"
@@ -131,7 +169,7 @@ export default function App() {
             <Route
               path="/notifications"
               element={
-                <ProtectedRoute allowedRoles={["DONOR", "RECIPIENT", "ADMIN"]}>
+                <ProtectedRoute allowedRoles={["DONOR", "RECIPIENT", "VOLUNTEER", "ADMIN"]}>
                   <Notifications />
                 </ProtectedRoute>
               }

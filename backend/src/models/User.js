@@ -24,8 +24,8 @@ const UserSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: {
-        values: ['DONOR', 'RECIPIENT', 'ADMIN'],
-        message: '{VALUE} is not a supported role. Valid roles are DONOR, RECIPIENT, ADMIN',
+        values: ['DONOR', 'RECIPIENT', 'VOLUNTEER', 'ADMIN'],
+        message: '{VALUE} is not a supported role. Valid roles are DONOR, RECIPIENT, VOLUNTEER, ADMIN',
       },
       required: [true, 'User role is required'],
     },

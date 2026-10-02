@@ -30,6 +30,13 @@ const NotificationSchema = new mongoose.Schema(
         // Identity & Administrative event types
         'VERIFICATION_STATUS',
         'ADMIN_ALERT',
+        // Optional Volunteer System event types
+        'VOLUNTEER_REQUEST_AVAILABLE',
+        'VOLUNTEER_ASSIGNED',
+        'VOLUNTEER_PICKUP_PENDING',
+        'VOLUNTEER_COLLECTION_COMPLETED',
+        'VOLUNTEER_REQUEST_CANCELLED',
+        'NO_VOLUNTEER_AVAILABLE',
         // Backward-compatibility aliases
         'NEW_MATCHING_FOOD',
         'FOOD_CLAIMED',
@@ -51,7 +58,7 @@ const NotificationSchema = new mongoose.Schema(
     },
     relatedEntityType: {
       type: String,
-      enum: ['DONATION', 'CLAIM', 'COLLECTION', 'USER', 'VERIFICATION', 'REPORT', 'SYSTEM'],
+      enum: ['DONATION', 'CLAIM', 'COLLECTION', 'USER', 'VERIFICATION', 'REPORT', 'SYSTEM', 'VOLUNTEER_REQUEST'],
       default: 'DONATION',
     },
     relatedEntityId: {

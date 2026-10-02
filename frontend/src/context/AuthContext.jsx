@@ -17,6 +17,8 @@ export function AuthProvider({ children }) {
         return "/donor/dashboard";
       case "RECIPIENT":
         return "/recipient/dashboard";
+      case "VOLUNTEER":
+        return "/volunteer/dashboard";
       case "ADMIN":
         return "/admin/dashboard";
       default:

@@ -74,9 +74,19 @@ export default function Register() {
   const { register } = useContext(AuthContext);
   const [searchParams] = useSearchParams();
 
-  // Role: default to DONOR, or RECIPIENT if specified in URL
-  const initialRole = searchParams.get('role') === 'RECIPIENT' ? 'RECIPIENT' : 'DONOR';
+  // Role: default to DONOR, or RECIPIENT / VOLUNTEER if specified in URL
+  const roleParam = searchParams.get('role')?.toUpperCase();
+  const initialRole = roleParam === 'RECIPIENT' ? 'RECIPIENT' : roleParam === 'VOLUNTEER' ? 'VOLUNTEER' : 'DONOR';
   const [role, setRole] = useState(initialRole);
+
+  // Volunteer Fields
+  const [volunteerFullName, setVolunteerFullName] = useState('');
+  const [volunteerServiceRadius, setVolunteerServiceRadius] = useState(15);
+  const [volunteerTransport, setVolunteerTransport] = useState('BIKE');
+  const [volunteerDays, setVolunteerDays] = useState(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+  const [volunteerTimeSlots, setVolunteerTimeSlots] = useState(['MORNING', 'AFTERNOON', 'EVENING']);
+  const [volunteerEmergencyName, setVolunteerEmergencyName] = useState('');
+  const [volunteerEmergencyPhone, setVolunteerEmergencyPhone] = useState('');
 
   // Dynamic Donor Type: null by default so user is asked "Select Donor Type" first
   const initialTypeParam = searchParams.get('type');
@@ -554,17 +564,9 @@ export default function Register() {
           setFormError('Beneficiaries information is required for Charitable Trust registration.');
           return;
         }
-      } else if (recipientType === 'Other') {
-        if (!customOrgType.trim()) {
-          setFormError('Please specify your organization type.');
-          return;
-        }
-        if (!beneficiaryCount.trim()) {
-          setFormError('Beneficiaries count or description is required.');
-          return;
-        }
-        if (!receivingTime.trim()) {
-          setFormError('Receiving time is required.');
+      } else if (role === 'VOLUNTEER') {
+        if (!volunteerFullName.trim()) {
+          setFormError('Full name is required for volunteer registration.');
           return;
         }
       }
@@ -578,6 +580,16 @@ export default function Register() {
         confirmPassword,
         role,
         phone: phoneClean,
+        // Volunteer payload
+        fullName: role === 'VOLUNTEER' ? volunteerFullName.trim() : donorFullName,
+        serviceRadius: role === 'VOLUNTEER' ? Number(volunteerServiceRadius) || 15 : undefined,
+        transportationCapability: role === 'VOLUNTEER' ? volunteerTransport : undefined,
+        availableDays: role === 'VOLUNTEER' ? volunteerDays : undefined,
+        availableTimeSlots: role === 'VOLUNTEER' ? volunteerTimeSlots : undefined,
+        emergencyContact: role === 'VOLUNTEER' ? {
+          name: volunteerEmergencyName.trim(),
+          phone: volunteerEmergencyPhone.trim(),
+        } : undefined,
         // Donor payload
         donorCategory,
         organizationName: role === 'DONOR' ? donorOrgName : recipientOrgName,
@@ -591,7 +603,6 @@ export default function Register() {
           estimatedDailySurplus: donorDailySurplus,
         },
         commonFoodCategories: donorFoodCategories,
-        fullName: donorFullName,
         eventSourceType: donorEventSourceType,
         basicFoodSourceInfo: donorFoodSourceInfo,
         aadhaarVerificationReference: role === 'DONOR' && donorCategory === 'INDIVIDUAL' && aadhaarVerified ? aadhaarReferenceId : undefined,
@@ -638,10 +649,14 @@ export default function Register() {
       <div className="text-center mb-8 flex flex-col items-center">
         <Logo size="lg" className="mb-3" />
         <h1 className="text-2xl font-bold text-[#1F2924]">
-          {role === 'DONOR' ? 'Donor Registration' : 'Recipient Organization Registration'}
+          {role === 'DONOR'
+            ? 'Donor Registration'
+            : role === 'RECIPIENT'
+            ? 'Recipient Organization Registration'
+            : 'FoodLink Volunteer Registration'}
         </h1>
         <p className="text-sm text-[#475569] mt-1 max-w-md">
-          Surplus-food connection and coordination platform connecting donors with recipient organizations.
+          Surplus-food connection and coordination platform connecting donors, recipients, and community volunteers.
         </p>
 
         {/* Clean Role Switcher */}
@@ -673,6 +688,20 @@ export default function Register() {
             }`}
           >
             Recipient Organization
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRole('VOLUNTEER');
+              setFormError('');
+            }}
+            className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+              role === 'VOLUNTEER'
+                ? 'bg-[#2F6B4F] text-white shadow-sm'
+                : 'text-[#475569] hover:text-[#1F2924]'
+            }`}
+          >
+            Volunteer
           </button>
         </div>
       </div>
@@ -2443,6 +2472,307 @@ export default function Register() {
               </form>
             )}
           </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* VOLUNTEER REGISTRATION FLOW */}
+        {/* ============================================================ */}
+        {role === 'VOLUNTEER' && (
+          <form onSubmit={handleSubmit}>
+            {/* Info notice about FoodLink volunteer role */}
+            <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 leading-relaxed">
+              <div className="font-semibold text-sm text-emerald-950 mb-1 flex items-center gap-1.5">
+                <span>🌱</span> Community Volunteer Registration
+              </div>
+              <p>
+                FoodLink volunteers provide on-demand collection and pickup assistance when recipient NGOs and charities cannot arrange their own representative. You can set your service area, radius, and availability.
+              </p>
+            </div>
+
+            {/* 1. Personal & Contact Information */}
+            <div className="mb-6 pb-6 border-b border-[#DDE3DD]">
+              <h2 className="text-sm font-semibold text-[#1F2924] mb-3">1. Personal & Contact Details</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+                <Input
+                  id="volFullName"
+                  label="Full Name"
+                  value={volunteerFullName}
+                  onChange={(e) => setVolunteerFullName(e.target.value)}
+                  placeholder="e.g. Rahul Sharma"
+                  required
+                />
+                <Input
+                  id="volPhone"
+                  label="Contact Phone"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="10-digit mobile number"
+                  required
+                />
+              </div>
+
+              {/* Email & OTP Verification */}
+              <div className="space-y-2">
+                <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-end">
+                  <div className="flex-1 w-full">
+                    <Input
+                      id="volEmail"
+                      type="email"
+                      label="Email Address"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        setOtpSent(false);
+                        setOtpVerified(false);
+                      }}
+                      placeholder="volunteer@example.com"
+                      required
+                      disabled={otpVerified}
+                    />
+                  </div>
+                  {!otpVerified && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={handleSendOtp}
+                      disabled={otpLoading || cooldown > 0 || !email}
+                      className="whitespace-nowrap h-10 w-full sm:w-auto"
+                    >
+                      {otpLoading ? 'Sending...' : cooldown > 0 ? `Resend (${cooldown}s)` : otpSent ? 'Resend Code' : 'Send Code'}
+                    </Button>
+                  )}
+                </div>
+
+                {otpSent && !otpVerified && (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
+                    <p className="text-xs text-amber-800 mb-2">
+                      Enter the 6-digit code sent to your email to verify your address.
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength="6"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value)}
+                        placeholder="123456"
+                        className="w-32 px-3 py-1.5 text-sm border border-amber-300 rounded font-mono text-center tracking-widest bg-white"
+                      />
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={handleVerifyOtp}
+                        disabled={otpLoading || otpCode.length !== 6}
+                      >
+                        Verify
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {otpVerified && (
+                  <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
+                    ✓ Email verified successfully
+                  </p>
+                )}
+                {otpError && <p className="text-xs text-red-600">{otpError}</p>}
+                {otpSuccessMsg && <p className="text-xs text-emerald-600">{otpSuccessMsg}</p>}
+              </div>
+            </div>
+
+            {/* 2. Service Area & Transportation */}
+            <div className="mb-6 pb-6 border-b border-[#DDE3DD]">
+              <h2 className="text-sm font-semibold text-[#1F2924] mb-3">2. Service Location & Radius</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+                <Input
+                  id="volCity"
+                  label="Primary City"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Mumbai"
+                  required
+                />
+                <Input
+                  id="volState"
+                  label="State"
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  placeholder="e.g. Maharashtra"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+                <Input
+                  id="volStreet"
+                  label="Street / Locality"
+                  value={street}
+                  onChange={(e) => setStreet(e.target.value)}
+                  placeholder="e.g. Andheri West"
+                />
+                <Input
+                  id="volPostalCode"
+                  label="Postal Code"
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                  placeholder="e.g. 400053"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#1F2924] mb-1">
+                    Service Radius (km)
+                  </label>
+                  <Select
+                    value={volunteerServiceRadius}
+                    onChange={(e) => setVolunteerServiceRadius(Number(e.target.value))}
+                    options={[
+                      { value: 5, label: '5 km (Local neighborhood)' },
+                      { value: 10, label: '10 km (City sector)' },
+                      { value: 15, label: '15 km (Standard radius)' },
+                      { value: 25, label: '25 km (Wide city coverage)' },
+                      { value: 50, label: '50 km (Metropolitan area)' },
+                    ]}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#1F2924] mb-1">
+                    Primary Transportation Mode
+                  </label>
+                  <Select
+                    value={volunteerTransport}
+                    onChange={(e) => setVolunteerTransport(e.target.value)}
+                    options={[
+                      { value: 'BIKE', label: 'Bicycle / Cycle' },
+                      { value: 'SCOOTER', label: 'Motorcycle / Scooter' },
+                      { value: 'CAR', label: 'Car' },
+                      { value: 'VAN', label: 'Van / Utility Vehicle' },
+                      { value: 'FOOT', label: 'Walking / Public Transit' },
+                      { value: 'OTHER', label: 'Other' },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {/* Interactive Location Picker */}
+              <div className="mt-2">
+                <label className="block text-xs font-semibold text-[#1F2924] mb-1">
+                  Pin Your Base Location on Map
+                </label>
+                <LocationPicker
+                  latitude={latitude}
+                  longitude={longitude}
+                  onChange={({ latitude: lat, longitude: lng }) => {
+                    setLatitude(lat);
+                    setLongitude(lng);
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* 3. Availability & Emergency Contact */}
+            <div className="mb-6 pb-6 border-b border-[#DDE3DD]">
+              <h2 className="text-sm font-semibold text-[#1F2924] mb-3">3. Availability & Emergency Contact</h2>
+              
+              <div className="mb-4">
+                <label className="block text-xs font-semibold text-[#1F2924] mb-2">Available Days</label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((day) => (
+                    <label key={day} className="flex items-center gap-2 text-xs text-[#475569] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={volunteerDays.includes(day)}
+                        onChange={() => {
+                          setVolunteerDays((prev) =>
+                            prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+                          );
+                        }}
+                        className="rounded border-[#DDE3DD] text-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                      <span>{day}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mb-4">
+                <label className="block text-xs font-semibold text-[#1F2924] mb-2">Preferred Time Slots</label>
+                <div className="flex flex-wrap gap-4">
+                  {[
+                    { id: 'MORNING', label: 'Morning (8 AM - 12 PM)' },
+                    { id: 'AFTERNOON', label: 'Afternoon (12 PM - 5 PM)' },
+                    { id: 'EVENING', label: 'Evening (5 PM - 9 PM)' },
+                  ].map((slot) => (
+                    <label key={slot.id} className="flex items-center gap-2 text-xs text-[#475569] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={volunteerTimeSlots.includes(slot.id)}
+                        onChange={() => {
+                          setVolunteerTimeSlots((prev) =>
+                            prev.includes(slot.id) ? prev.filter((s) => s !== slot.id) : [...prev, slot.id]
+                          );
+                        }}
+                        className="rounded border-[#DDE3DD] text-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                      <span>{slot.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  id="volEmergName"
+                  label="Emergency Contact Name (Optional)"
+                  value={volunteerEmergencyName}
+                  onChange={(e) => setVolunteerEmergencyName(e.target.value)}
+                  placeholder="e.g. Family member name"
+                />
+                <Input
+                  id="volEmergPhone"
+                  label="Emergency Contact Phone"
+                  value={volunteerEmergencyPhone}
+                  onChange={(e) => setVolunteerEmergencyPhone(e.target.value)}
+                  placeholder="Phone number"
+                />
+              </div>
+            </div>
+
+            {/* 4. Password */}
+            <div className="mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-2">
+                <Input
+                  id="volPassword"
+                  type="password"
+                  label="Password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="new-password"
+                  placeholder="Min. 8 characters"
+                />
+                <Input
+                  id="volConfirmPassword"
+                  type="password"
+                  label="Confirm Password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  autoComplete="new-password"
+                  placeholder="Re-enter password"
+                />
+              </div>
+              <p className="text-xs text-[#68736D]">
+                Password must be at least 8 characters and contain both letters and numbers.
+              </p>
+            </div>
+
+            <div className="mt-6">
+              <Button type="submit" variant="primary" disabled={submitting} className="w-full">
+                {submitting ? 'Registering Volunteer Account...' : 'Complete Volunteer Registration'}
+              </Button>
+            </div>
+          </form>
         )}
 
         <div className="mt-6 pt-4 border-t border-[#DDE3DD] text-center text-sm text-[#475569]">

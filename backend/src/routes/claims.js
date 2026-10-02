@@ -110,6 +110,8 @@ router.get('/my', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
     const claims = await Claim.find({ recipientId: req.user._id })
       .populate('donationId')
       .populate('donorId', 'name email phone')
+      .populate('volunteerRequestId')
+      .populate('volunteerId', 'name email phone')
       .sort({ createdAt: -1 })
       .lean();
 

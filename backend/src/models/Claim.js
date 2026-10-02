@@ -27,6 +27,22 @@ const ClaimSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    collectionMode: {
+      type: String,
+      enum: ['RECIPIENT_REPRESENTATIVE', 'FOODLINK_VOLUNTEER'],
+      default: 'RECIPIENT_REPRESENTATIVE',
+      index: true,
+    },
+    volunteerRequestId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'VolunteerRequest',
+      default: null,
+    },
+    volunteerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     representative: {
       fullName: { type: String, required: true, trim: true },
       contactNumber: { type: String, required: true, trim: true },

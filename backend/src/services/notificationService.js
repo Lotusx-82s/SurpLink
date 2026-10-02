@@ -276,6 +276,91 @@ async function notifyAdmins({ title, message, relatedEntityType = 'SYSTEM', rela
   }
 }
 
+/**
+ * 14. VOLUNTEER: Eligible volunteer assistance requested
+ */
+async function notifyVolunteerRequestAvailable(volunteerRequest, donation, recipientOrgName, volunteerUserId) {
+  return createNotification({
+    userId: volunteerUserId,
+    type: 'VOLUNTEER_REQUEST_AVAILABLE',
+    title: 'Volunteer pickup assistance requested',
+    message: `${recipientOrgName || 'A recipient organization'} requested FoodLink volunteer assistance for collecting "${donation.foodName}" (${donation.quantity} ${donation.unit}) in ${volunteerRequest.pickupLocation?.city || 'your area'}.`,
+    relatedEntityType: 'VOLUNTEER_REQUEST',
+    relatedEntityId: volunteerRequest._id,
+  });
+}
+
+/**
+ * 15. RECIPIENT & DONOR: Volunteer accepted request and assigned
+ */
+async function notifyVolunteerAssigned(volunteerRequest, donation, recipientUserId, donorUserId, volunteerName) {
+  // Notify Recipient Organization
+  await createNotification({
+    userId: recipientUserId,
+    type: 'VOLUNTEER_ASSIGNED',
+    title: 'Volunteer assigned for collection',
+    message: `FoodLink volunteer ${volunteerName} has accepted your request to collect "${donation.foodName}". They will arrive during the pickup window.`,
+    relatedEntityType: 'VOLUNTEER_REQUEST',
+    relatedEntityId: volunteerRequest._id,
+  });
+
+  // Notify Donor regarding collection mode update
+  if (donorUserId) {
+    await createNotification({
+      userId: donorUserId,
+      type: 'RECIPIENT_CLAIM_UPDATE',
+      title: 'Collection mode: FoodLink Volunteer',
+      message: `The recipient organization requested volunteer assistance. FoodLink Volunteer ${volunteerName} will arrive to inspect and collect "${donation.foodName}".`,
+      relatedEntityType: 'CLAIM',
+      relatedEntityId: volunteerRequest.claimId,
+    });
+  }
+}
+
+/**
+ * 16. RECIPIENT: No volunteer available
+ */
+async function notifyNoVolunteerAvailable(volunteerRequest, donation, recipientUserId) {
+  return createNotification({
+    userId: recipientUserId,
+    type: 'NO_VOLUNTEER_AVAILABLE',
+    title: 'No volunteer currently available',
+    message: `No suitable FoodLink volunteer is currently available for "${donation.foodName}". You may arrange your own representative to collect this donation.`,
+    relatedEntityType: 'VOLUNTEER_REQUEST',
+    relatedEntityId: volunteerRequest._id,
+  });
+}
+
+/**
+ * 17. VOLUNTEER: Assignment cancelled
+ */
+async function notifyVolunteerCancelled(volunteerRequest, donation, volunteerUserId) {
+  if (!volunteerUserId) return;
+  return createNotification({
+    userId: volunteerUserId,
+    type: 'VOLUNTEER_REQUEST_CANCELLED',
+    title: 'Volunteer request cancelled',
+    message: `The volunteer assistance request for "${donation?.foodName || 'donation'}" was cancelled by the recipient organization.`,
+    relatedEntityType: 'VOLUNTEER_REQUEST',
+    relatedEntityId: volunteerRequest._id,
+  });
+}
+
+/**
+ * 18. VOLUNTEER: Collection successfully completed
+ */
+async function notifyVolunteerCollectionCompleted(volunteerUserId, donation, collectionRecord) {
+  if (!volunteerUserId) return;
+  return createNotification({
+    userId: volunteerUserId,
+    type: 'VOLUNTEER_COLLECTION_COMPLETED',
+    title: 'Collection completed successfully',
+    message: `Thank you! Your assigned collection for "${donation.foodName}" has been successfully verified and completed.`,
+    relatedEntityType: 'COLLECTION_RECORD',
+    relatedEntityId: collectionRecord._id,
+  });
+}
+
 module.exports = {
   createNotification,
   notifyDonationPosted,
@@ -289,4 +374,9 @@ module.exports = {
   notifyDonationExpired,
   notifyVerificationStatus,
   notifyAdmins,
+  notifyVolunteerRequestAvailable,
+  notifyVolunteerAssigned,
+  notifyNoVolunteerAvailable,
+  notifyVolunteerCancelled,
+  notifyVolunteerCollectionCompleted,
 };

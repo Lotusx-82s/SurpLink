@@ -69,6 +69,24 @@ const CollectionRecordSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    collectionMode: {
+      type: String,
+      enum: ['RECIPIENT_REPRESENTATIVE', 'FOODLINK_VOLUNTEER'],
+      default: 'RECIPIENT_REPRESENTATIVE',
+      index: true,
+    },
+    volunteerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
+    volunteerRequestId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'VolunteerRequest',
+      default: null,
+      index: true,
+    },
   },
   {
     timestamps: true,

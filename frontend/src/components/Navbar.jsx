@@ -36,6 +36,11 @@ export default function Navbar() {
       { to: "/recipient/discover", label: "Discover Food" },
       { to: "/recipient/claims", label: "My Claims" },
     ],
+    volunteer: [
+      { to: "/volunteer/dashboard", label: "Dashboard" },
+      { to: "/volunteer/history", label: "History" },
+      { to: "/volunteer/profile", label: "Profile" },
+    ],
     admin: [
       { to: "/admin/dashboard", label: "Dashboard" },
       { to: "/admin/users", label: "Users" },
