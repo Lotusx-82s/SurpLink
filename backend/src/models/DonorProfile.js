@@ -101,6 +101,10 @@ const DonorProfileSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    aadhaarVerificationReference: {
+      type: String,
+      default: null,
+    },
     verificationTimestamp: {
       type: Date,
       default: null,

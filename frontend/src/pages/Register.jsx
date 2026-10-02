@@ -17,6 +17,58 @@ const FOOD_CATEGORY_OPTIONS = [
   'Beverages',
 ];
 
+const RECIPIENT_TYPES = [
+  'NGO',
+  'Orphanage',
+  'Old Age Home',
+  'Government Hospital',
+  'Private Hospital',
+  'School',
+  'Government School',
+  'Shelter Home',
+  'Community Center',
+  'Food Relief Organization',
+  'Charitable Trust',
+  'Other',
+];
+
+// Verhoeff algorithm multiplication and permutation tables for client pre-validation
+const dTable = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+  [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+  [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+  [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+  [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+  [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+];
+const pTable = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+  [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+  [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+  [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+  [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+];
+
+const validateClientAadhaar = (aadhaarStr) => {
+  if (!aadhaarStr || typeof aadhaarStr !== 'string') return false;
+  const clean = aadhaarStr.replace(/\s+/g, '');
+  if (!/^\d{12}$/.test(clean)) return false;
+  if (clean[0] === '0' || clean[0] === '1') return false;
+  let c = 0;
+  const invertedArray = clean.split('').map(Number).reverse();
+  for (let i = 0; i < invertedArray.length; i++) {
+    c = dTable[c][pTable[i % 8][invertedArray[i]]];
+  }
+  return c === 0;
+};
+
 export default function Register() {
   const { register } = useContext(AuthContext);
   const [searchParams] = useSearchParams();
@@ -26,39 +78,69 @@ export default function Register() {
   const [role, setRole] = useState(initialRole);
 
   // Dynamic Donor Type: null by default so user is asked "Select Donor Type" first
-  // If ?type=certified or ?type=individual is passed, preselect accordingly
   const initialTypeParam = searchParams.get('type');
-  const initialCategory =
+  const initialDonorCategory =
     initialTypeParam === 'individual'
       ? 'INDIVIDUAL'
       : initialTypeParam === 'certified'
       ? 'CERTIFIED_ORGANIZATION'
       : null;
 
-  const [donorCategory, setDonorCategory] = useState(initialCategory);
+  const [donorCategory, setDonorCategory] = useState(initialDonorCategory);
+
+  // Dynamic Recipient Type: null by default so user is asked "Select Recipient Type" first
+  const initialRecipientParam = searchParams.get('recipientType');
+  const initialRecipientType = RECIPIENT_TYPES.includes(initialRecipientParam)
+    ? initialRecipientParam
+    : null;
+
+  const [recipientType, setRecipientType] = useState(initialRecipientType);
 
   // Certified / Organization Donor Fields
-  const [organizationName, setOrganizationName] = useState('');
-  const [authorizedPersonName, setAuthorizedPersonName] = useState('');
-  const [organizationType, setOrganizationType] = useState('Restaurant');
-  const [registrationNumber, setRegistrationNumber] = useState('');
-  const [supportingDocumentUrl, setSupportingDocumentUrl] = useState('');
-  const [operatingHours, setOperatingHours] = useState('');
-  const [preferredPickupTime, setPreferredPickupTime] = useState('');
-  const [estimatedDailySurplus, setEstimatedDailySurplus] = useState('');
-  const [commonFoodCategories, setCommonFoodCategories] = useState(['Cooked Meals']);
+  const [donorOrgName, setDonorOrgName] = useState('');
+  const [donorAuthorizedPerson, setDonorAuthorizedPerson] = useState('');
+  const [donorOrgType, setDonorOrgType] = useState('Restaurant');
+  const [donorRegNumber, setDonorRegNumber] = useState('');
+  const [donorSupportingDoc, setDonorSupportingDoc] = useState('');
+  const [donorOperatingHours, setDonorOperatingHours] = useState('');
+  const [donorPreferredPickup, setDonorPreferredPickup] = useState('');
+  const [donorDailySurplus, setDonorDailySurplus] = useState('');
+  const [donorFoodCategories, setDonorFoodCategories] = useState(['Cooked Meals']);
 
   // Individual Donor Fields
-  const [fullName, setFullName] = useState('');
-  const [eventSourceType, setEventSourceType] = useState('Wedding/event organizer');
-  const [basicFoodSourceInfo, setBasicFoodSourceInfo] = useState('');
+  const [donorFullName, setDonorFullName] = useState('');
+  const [donorEventSourceType, setDonorEventSourceType] = useState('Wedding/event organizer');
+  const [donorFoodSourceInfo, setDonorFoodSourceInfo] = useState('');
 
-  // Recipient Organization Fields
-  const [recipientType, setRecipientType] = useState('NGO');
+  // Recipient Organization Fields (All 12 types)
   const [recipientOrgName, setRecipientOrgName] = useState('');
+  const [customOrgType, setCustomOrgType] = useState('');
   const [recipientRegNumber, setRecipientRegNumber] = useState('');
-  const [contactPersonName, setContactPersonName] = useState('');
-  const [contactPersonRole, setContactPersonRole] = useState('');
+  const [recipientAuthorizedPerson, setRecipientAuthorizedPerson] = useState('');
+  const [recipientAuthorizedRole, setRecipientAuthorizedRole] = useState('');
+
+  // Beneficiary Metrics
+  const [beneficiaryCount, setBeneficiaryCount] = useState('');
+  const [childrenCount, setChildrenCount] = useState('');
+  const [residentCount, setResidentCount] = useState('');
+  const [studentCount, setStudentCount] = useState('');
+  const [capacityOccupancy, setCapacityOccupancy] = useState('');
+  const [typicalPeopleServed, setTypicalPeopleServed] = useState('');
+  const [ageGroups, setAgeGroups] = useState('');
+  const [gradeAgeRange, setGradeAgeRange] = useState('');
+
+  // Logistics & Receiving
+  const [serviceArea, setServiceArea] = useState('');
+  const [receivingArea, setReceivingArea] = useState('');
+  const [receivingTime, setReceivingTime] = useState('');
+  const [receivingCapacity, setReceivingCapacity] = useState('');
+  const [mealTimings, setMealTimings] = useState('');
+
+  // Food Requirements & Dietary Restrictions
+  const [foodRequirements, setFoodRequirements] = useState('');
+  const [dietaryRestrictions, setDietaryRestrictions] = useState('');
+  const [supportingAuthorization, setSupportingAuthorization] = useState('');
+  const [activityEventDetails, setActivityEventDetails] = useState('');
 
   // Shared Contact & Address
   const [phone, setPhone] = useState('');
@@ -96,8 +178,8 @@ export default function Register() {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  const toggleCategory = (cat) => {
-    setCommonFoodCategories((prev) =>
+  const toggleDonorCategory = (cat) => {
+    setDonorFoodCategories((prev) =>
       prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
     );
   };
@@ -145,6 +227,110 @@ export default function Register() {
     }
   };
 
+  // Real Aadhaar OTP State (Individual Donor only)
+  const [aadhaarRaw, setAadhaarRaw] = useState('');
+  const [aadhaarReferenceId, setAadhaarReferenceId] = useState('');
+  const [aadhaarMaskedMobile, setAadhaarMaskedMobile] = useState('');
+  const [aadhaarOtpCode, setAadhaarOtpCode] = useState('');
+  const [aadhaarOtpSent, setAadhaarOtpSent] = useState(false);
+  const [aadhaarVerified, setAadhaarVerified] = useState(false);
+  const [aadhaarLast4, setAadhaarLast4] = useState('');
+  const [aadhaarLoading, setAadhaarLoading] = useState(false);
+  const [aadhaarOtpLoading, setAadhaarOtpLoading] = useState(false);
+  const [aadhaarError, setAadhaarError] = useState('');
+  const [aadhaarSuccessMsg, setAadhaarSuccessMsg] = useState('');
+  const [aadhaarCooldown, setAadhaarCooldown] = useState(0);
+
+  // Aadhaar resend cooldown timer
+  useEffect(() => {
+    let timer;
+    if (aadhaarCooldown > 0) {
+      timer = setInterval(() => {
+        setAadhaarCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
+    }
+    return () => clearInterval(timer);
+  }, [aadhaarCooldown]);
+
+  const handleAadhaarChange = (e) => {
+    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 12);
+    setAadhaarRaw(digitsOnly);
+    setAadhaarError('');
+    setAadhaarSuccessMsg('');
+  };
+
+  const formattedAadhaarDisplay = aadhaarRaw.replace(/(\d{4})(?=\d)/g, '$1 ');
+
+  const handleSendAadhaarOtp = async () => {
+    if (!aadhaarRaw || aadhaarRaw.length !== 12) {
+      setAadhaarError('Please enter exactly 12 digits for your Aadhaar number.');
+      return;
+    }
+    if (!validateClientAadhaar(aadhaarRaw)) {
+      setAadhaarError('Invalid Aadhaar number checksum. Please verify the 12 digits.');
+      return;
+    }
+
+    setAadhaarError('');
+    setAadhaarSuccessMsg('');
+    setAadhaarLoading(true);
+
+    try {
+      const res = await axios.post('/api/auth/aadhaar/send-otp', {
+        aadhaarNumber: aadhaarRaw,
+      });
+      setAadhaarReferenceId(res.data.referenceId);
+      setAadhaarMaskedMobile(res.data.maskedMobile || '');
+      setAadhaarOtpSent(true);
+      setAadhaarCooldown(60);
+      setAadhaarSuccessMsg(res.data.message || 'Verification OTP sent to mobile linked with Aadhaar.');
+    } catch (err) {
+      setAadhaarError(err.response?.data?.message || 'Failed to dispatch Aadhaar OTP. Please try again.');
+    } finally {
+      setAadhaarLoading(false);
+    }
+  };
+
+  const handleVerifyAadhaarOtp = async () => {
+    const cleanOtp = aadhaarOtpCode.replace(/\D/g, '').slice(0, 6);
+    if (!cleanOtp || cleanOtp.length !== 6) {
+      setAadhaarError('Please enter the 6-digit OTP received on your mobile.');
+      return;
+    }
+
+    setAadhaarError('');
+    setAadhaarSuccessMsg('');
+    setAadhaarOtpLoading(true);
+
+    try {
+      const res = await axios.post('/api/auth/aadhaar/verify-otp', {
+        referenceId: aadhaarReferenceId,
+        otp: cleanOtp,
+      });
+      setAadhaarVerified(true);
+      setAadhaarLast4(res.data.last4 || aadhaarRaw.slice(-4));
+      setAadhaarSuccessMsg('Aadhaar verified successfully! ✓');
+      setAadhaarError('');
+    } catch (err) {
+      setAadhaarError(err.response?.data?.message || 'The OTP could not be verified. Please check and try again.');
+    } finally {
+      setAadhaarOtpLoading(false);
+    }
+  };
+
+  const handleResetAadhaar = () => {
+    setAadhaarRaw('');
+    setAadhaarReferenceId('');
+    setAadhaarMaskedMobile('');
+    setAadhaarOtpCode('');
+    setAadhaarOtpSent(false);
+    setAadhaarVerified(false);
+    setAadhaarLast4('');
+    setAadhaarError('');
+    setAadhaarSuccessMsg('');
+    setAadhaarCooldown(0);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
@@ -178,6 +364,11 @@ export default function Register() {
       return;
     }
 
+    if (!city.trim() || !stateName.trim()) {
+      setFormError('City and State are required.');
+      return;
+    }
+
     // 4. Role-specific validation
     if (role === 'DONOR') {
       if (!donorCategory) {
@@ -185,38 +376,172 @@ export default function Register() {
         return;
       }
       if (donorCategory === 'CERTIFIED_ORGANIZATION') {
-        if (!organizationName.trim()) {
-          setFormError('Organization name is required.');
+        if (!donorOrgName.trim()) {
+          setFormError('Organization legal name is required.');
           return;
         }
-        if (!authorizedPersonName.trim()) {
+        if (!donorAuthorizedPerson.trim()) {
           setFormError('Authorized person name is required.');
           return;
         }
       } else if (donorCategory === 'INDIVIDUAL') {
-        if (!fullName.trim()) {
+        if (!donorFullName.trim()) {
           setFormError('Full name is required for individual donors.');
           return;
         }
-        if (!basicFoodSourceInfo.trim()) {
+        if (!donorFoodSourceInfo.trim()) {
           setFormError('Basic food source information is required.');
+          return;
+        }
+        if (!aadhaarVerified || !aadhaarReferenceId) {
+          setFormError('Aadhaar verification is required for Individual Donors. Please complete Aadhaar verification with the OTP code first.');
           return;
         }
       }
     } else if (role === 'RECIPIENT') {
+      if (!recipientType) {
+        setFormError('Please select a recipient organization type.');
+        return;
+      }
       if (!recipientOrgName.trim()) {
-        setFormError('Recipient organization legal name is required.');
+        setFormError('Organization / institution name is required.');
         return;
       }
-      if (!contactPersonName.trim()) {
-        setFormError('Authorized contact person name is required.');
+      if (!recipientAuthorizedPerson.trim()) {
+        setFormError('Authorized person name is required.');
         return;
       }
-    }
+      if (!foodRequirements.trim()) {
+        setFormError('Food requirements information is required.');
+        return;
+      }
 
-    if (!city.trim() || !stateName.trim()) {
-      setFormError('City and State are required.');
-      return;
+      // Recipient type specific validation
+      if (recipientType === 'NGO') {
+        if (!beneficiaryCount.trim()) {
+          setFormError('Beneficiary count is required for NGO registration.');
+          return;
+        }
+        if (!receivingTime.trim()) {
+          setFormError('Receiving time is required for NGO registration.');
+          return;
+        }
+      } else if (recipientType === 'Orphanage') {
+        if (!childrenCount.trim()) {
+          setFormError('Number of children is required for Orphanage registration.');
+          return;
+        }
+        if (!mealTimings.trim()) {
+          setFormError('Meal timings are required for Orphanage registration.');
+          return;
+        }
+      } else if (recipientType === 'Old Age Home') {
+        if (!residentCount.trim()) {
+          setFormError('Resident count is required for Old Age Home registration.');
+          return;
+        }
+        if (!mealTimings.trim()) {
+          setFormError('Meal timings are required for Old Age Home registration.');
+          return;
+        }
+      } else if (recipientType === 'Government Hospital') {
+        if (!recipientRegNumber.trim()) {
+          setFormError('Government identification / registration number is required.');
+          return;
+        }
+        if (!receivingArea.trim()) {
+          setFormError('Receiving area is required for Government Hospital registration.');
+          return;
+        }
+        if (!receivingTime.trim()) {
+          setFormError('Preferred receiving time is required for Government Hospital registration.');
+          return;
+        }
+      } else if (recipientType === 'Private Hospital') {
+        if (!recipientRegNumber.trim()) {
+          setFormError('Hospital license / registration number is required.');
+          return;
+        }
+        if (!receivingCapacity.trim()) {
+          setFormError('Receiving capacity is required for Private Hospital registration.');
+          return;
+        }
+        if (!receivingTime.trim()) {
+          setFormError('Preferred time is required for Private Hospital registration.');
+          return;
+        }
+      } else if (recipientType === 'School') {
+        if (!studentCount.trim()) {
+          setFormError('Student count is required for School registration.');
+          return;
+        }
+        if (!mealTimings.trim()) {
+          setFormError('Meal timing is required for School registration.');
+          return;
+        }
+      } else if (recipientType === 'Government School') {
+        if (!recipientRegNumber.trim()) {
+          setFormError('Government school ID is required.');
+          return;
+        }
+        if (!studentCount.trim()) {
+          setFormError('Student count is required for Government School registration.');
+          return;
+        }
+        if (!mealTimings.trim()) {
+          setFormError('Meal timing is required for Government School registration.');
+          return;
+        }
+      } else if (recipientType === 'Shelter Home') {
+        if (!capacityOccupancy.trim()) {
+          setFormError('Capacity / occupancy is required for Shelter Home registration.');
+          return;
+        }
+        if (!mealTimings.trim()) {
+          setFormError('Meal timings are required for Shelter Home registration.');
+          return;
+        }
+      } else if (recipientType === 'Community Center') {
+        if (!typicalPeopleServed.trim()) {
+          setFormError('Typical people served count is required for Community Center registration.');
+          return;
+        }
+        if (!receivingTime.trim()) {
+          setFormError('Receiving time is required for Community Center registration.');
+          return;
+        }
+      } else if (recipientType === 'Food Relief Organization') {
+        if (!beneficiaryCount.trim()) {
+          setFormError('Beneficiary count is required for Food Relief Organization registration.');
+          return;
+        }
+        if (!receivingCapacity.trim()) {
+          setFormError('Receiving capacity is required for Food Relief Organization registration.');
+          return;
+        }
+      } else if (recipientType === 'Charitable Trust') {
+        if (!recipientRegNumber.trim()) {
+          setFormError('Trust registration number is required.');
+          return;
+        }
+        if (!beneficiaryCount.trim()) {
+          setFormError('Beneficiaries information is required for Charitable Trust registration.');
+          return;
+        }
+      } else if (recipientType === 'Other') {
+        if (!customOrgType.trim()) {
+          setFormError('Please specify your organization type.');
+          return;
+        }
+        if (!beneficiaryCount.trim()) {
+          setFormError('Beneficiaries count or description is required.');
+          return;
+        }
+        if (!receivingTime.trim()) {
+          setFormError('Receiving time is required.');
+          return;
+        }
+      }
     }
 
     setSubmitting(true);
@@ -227,31 +552,53 @@ export default function Register() {
         confirmPassword,
         role,
         phone: phoneClean,
+        // Donor payload
         donorCategory,
-        organizationName: role === 'DONOR' ? organizationName : recipientOrgName,
-        authorizedPersonName,
-        organizationType,
-        registrationNumber: role === 'DONOR' ? registrationNumber : recipientRegNumber,
-        supportingDocumentUrl,
+        organizationName: role === 'DONOR' ? donorOrgName : recipientOrgName,
+        authorizedPersonName: role === 'DONOR' ? donorAuthorizedPerson : recipientAuthorizedPerson,
+        organizationType: donorOrgType,
+        registrationNumber: role === 'DONOR' ? donorRegNumber : recipientRegNumber,
+        supportingDocumentUrl: donorSupportingDoc,
         operatingDetails: {
-          operatingHours,
-          preferredPickupTime,
-          estimatedDailySurplus,
+          operatingHours: donorOperatingHours,
+          preferredPickupTime: donorPreferredPickup,
+          estimatedDailySurplus: donorDailySurplus,
         },
-        commonFoodCategories,
-        fullName: role === 'DONOR' ? fullName : contactPersonName,
-        eventSourceType,
-        basicFoodSourceInfo,
+        commonFoodCategories: donorFoodCategories,
+        fullName: donorFullName,
+        eventSourceType: donorEventSourceType,
+        basicFoodSourceInfo: donorFoodSourceInfo,
+        aadhaarVerificationReference: role === 'DONOR' && donorCategory === 'INDIVIDUAL' ? aadhaarReferenceId : undefined,
+        // Recipient payload
         recipientType,
-        contactPersonName,
-        contactPersonRole,
+        customOrgType,
+        contactPersonName: recipientAuthorizedPerson,
+        contactPersonRole: recipientAuthorizedRole,
+        beneficiaryCount,
+        childrenCount,
+        residentCount,
+        studentCount,
+        capacityOccupancy,
+        typicalPeopleServed,
+        ageGroups,
+        gradeAgeRange,
+        serviceArea,
+        receivingArea,
+        receivingTime,
+        receivingCapacity,
+        mealTimings,
+        foodRequirements,
+        dietaryRestrictions,
+        supportingAuthorization,
+        activityEventDetails,
+        // Address
         street,
         city,
         state: stateName,
         postalCode,
       });
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Registration failed. Please verify your details.');
+      setFormError(err.response?.data?.message || 'Registration failed. Please check your inputs.');
     } finally {
       setSubmitting(false);
     }
@@ -312,7 +659,9 @@ export default function Register() {
           </div>
         )}
 
+        {/* ============================================================ */}
         {/* DONOR REGISTRATION FLOW */}
+        {/* ============================================================ */}
         {role === 'DONOR' && (
           <div>
             {/* 1. DYNAMIC UI: FIRST ASK "Select Donor Type" */}
@@ -391,7 +740,7 @@ export default function Register() {
               )}
             </div>
 
-            {/* AFTER SELECTION: DISPLAY ONLY THE RELEVANT FORM */}
+            {/* AFTER SELECTION: DISPLAY ONLY THE RELEVANT DONOR FORM */}
             {donorCategory && (
               <form onSubmit={handleSubmit} noValidate>
                 {/* 1. CERTIFIED / ORGANIZATION DONOR FORM */}
@@ -409,29 +758,29 @@ export default function Register() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="sm:col-span-2">
                         <Input
-                          id="organizationName"
+                          id="donorOrgName"
                           label="Organization Legal / Trade Name"
-                          value={organizationName}
-                          onChange={(e) => setOrganizationName(e.target.value)}
+                          value={donorOrgName}
+                          onChange={(e) => setDonorOrgName(e.target.value)}
                           required
                           placeholder="e.g. Royal Bengal Grand Caterers & Kitchen"
                         />
                       </div>
 
                       <Input
-                        id="authorizedPersonName"
+                        id="donorAuthorizedPerson"
                         label="Authorized Person's Name"
-                        value={authorizedPersonName}
-                        onChange={(e) => setAuthorizedPersonName(e.target.value)}
+                        value={donorAuthorizedPerson}
+                        onChange={(e) => setDonorAuthorizedPerson(e.target.value)}
                         required
                         placeholder="e.g. Rajesh Sharma"
                       />
 
                       <Select
-                        id="organizationType"
+                        id="donorOrgType"
                         label="Organization Type"
-                        value={organizationType}
-                        onChange={(e) => setOrganizationType(e.target.value)}
+                        value={donorOrgType}
+                        onChange={(e) => setDonorOrgType(e.target.value)}
                         required
                         options={[
                           { value: 'Restaurant', label: 'Restaurant' },
@@ -447,18 +796,18 @@ export default function Register() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <Input
-                        id="registrationNumber"
+                        id="donorRegNumber"
                         label="Registration / FSSAI Number (where applicable)"
-                        value={registrationNumber}
-                        onChange={(e) => setRegistrationNumber(e.target.value)}
+                        value={donorRegNumber}
+                        onChange={(e) => setDonorRegNumber(e.target.value)}
                         placeholder="e.g. 10020031004567"
                       />
 
                       <Input
-                        id="supportingDocumentUrl"
+                        id="donorSupportingDoc"
                         label="Supporting Documents Reference (where applicable)"
-                        value={supportingDocumentUrl}
-                        onChange={(e) => setSupportingDocumentUrl(e.target.value)}
+                        value={donorSupportingDoc}
+                        onChange={(e) => setDonorSupportingDoc(e.target.value)}
                         placeholder="e.g. Document reference / certificate URL"
                       />
                     </div>
@@ -470,24 +819,24 @@ export default function Register() {
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <Input
-                          id="operatingHours"
+                          id="donorOperatingHours"
                           label="Operating Hours"
-                          value={operatingHours}
-                          onChange={(e) => setOperatingHours(e.target.value)}
+                          value={donorOperatingHours}
+                          onChange={(e) => setDonorOperatingHours(e.target.value)}
                           placeholder="e.g. 9:00 AM - 11:00 PM"
                         />
                         <Input
-                          id="preferredPickupTime"
+                          id="donorPreferredPickup"
                           label="Preferred Pickup Time"
-                          value={preferredPickupTime}
-                          onChange={(e) => setPreferredPickupTime(e.target.value)}
+                          value={donorPreferredPickup}
+                          onChange={(e) => setDonorPreferredPickup(e.target.value)}
                           placeholder="e.g. 9:00 PM - 10:30 PM"
                         />
                         <Input
-                          id="estimatedDailySurplus"
+                          id="donorDailySurplus"
                           label="Estimated Daily Surplus"
-                          value={estimatedDailySurplus}
-                          onChange={(e) => setEstimatedDailySurplus(e.target.value)}
+                          value={donorDailySurplus}
+                          onChange={(e) => setDonorDailySurplus(e.target.value)}
                           placeholder="e.g. 15-30 meals"
                         />
                       </div>
@@ -503,12 +852,12 @@ export default function Register() {
                       </p>
                       <div className="flex flex-wrap gap-2">
                         {FOOD_CATEGORY_OPTIONS.map((cat) => {
-                          const isSelected = commonFoodCategories.includes(cat);
+                          const isSelected = donorFoodCategories.includes(cat);
                           return (
                             <button
                               key={cat}
                               type="button"
-                              onClick={() => toggleCategory(cat)}
+                              onClick={() => toggleDonorCategory(cat)}
                               className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
                                 isSelected
                                   ? 'bg-[#EAF2EC] text-[#2F6B4F] border-[#2F6B4F] font-semibold'
@@ -538,19 +887,19 @@ export default function Register() {
                     </div>
 
                     <Input
-                      id="fullName"
+                      id="donorFullName"
                       label="Full Name"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
+                      value={donorFullName}
+                      onChange={(e) => setDonorFullName(e.target.value)}
                       required
                       placeholder="e.g. Amit Patel"
                     />
 
                     <Select
-                      id="eventSourceType"
+                      id="donorEventSourceType"
                       label="Event / Source Type"
-                      value={eventSourceType}
-                      onChange={(e) => setEventSourceType(e.target.value)}
+                      value={donorEventSourceType}
+                      onChange={(e) => setDonorEventSourceType(e.target.value)}
                       required
                       options={[
                         { value: 'Wedding/event organizer', label: 'Wedding / Event Organizer' },
@@ -562,31 +911,167 @@ export default function Register() {
                     />
 
                     <div>
-                      <label htmlFor="basicFoodSourceInfo" className="block text-sm font-medium text-[#1F2924] mb-1">
+                      <label htmlFor="donorFoodSourceInfo" className="block text-sm font-medium text-[#1F2924] mb-1">
                         Basic Food Source Information <span className="text-[#C94C4C] ml-0.5">*</span>
                       </label>
                       <textarea
-                        id="basicFoodSourceInfo"
+                        id="donorFoodSourceInfo"
                         rows={3}
-                        value={basicFoodSourceInfo}
-                        onChange={(e) => setBasicFoodSourceInfo(e.target.value)}
+                        value={donorFoodSourceInfo}
+                        onChange={(e) => setDonorFoodSourceInfo(e.target.value)}
                         required
                         placeholder="Describe your food source (e.g. Wedding reception catering surplus, family anniversary dinner, hygienic excess home portions)."
                         className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F] transition-colors"
                       />
                     </div>
 
-                    {/* Notice on required identity verification */}
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-md">
-                      <div className="flex items-start gap-2">
-                        <span className="text-sm">ℹ️</span>
-                        <div className="text-xs text-[#475569]">
-                          <strong className="text-[#1F2924]">Identity Verification Notice:</strong>
-                          <p className="mt-0.5">
-                            Individual donors must later complete required identity verification before posting surplus food on FOODLINK.
+                    {/* AADHAAR VERIFICATION (Individual Donors Only) */}
+                    <div className="pt-3 border-t border-[#DDE3DD] space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <label className="block text-sm font-semibold text-[#1F2924]">
+                            Aadhaar Verification <span className="text-[#C94C4C]">*</span>
+                          </label>
+                          <p className="text-xs text-[#68736D] mt-0.5">
+                            Individual donors must complete real Aadhaar OTP verification to establish food safety trust.
                           </p>
                         </div>
+                        {aadhaarVerified && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EAF2EC] text-[#2F6B4F] border border-[#7FAF78]">
+                            <span>✓</span> Aadhaar Verified
+                          </span>
+                        )}
                       </div>
+
+                      {aadhaarVerified ? (
+                        /* VERIFIED STATE */
+                        <div className="p-3.5 bg-[#F4F8F5] border border-[#7FAF78] rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-[#2F6B4F] text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                              ✓
+                            </div>
+                            <div>
+                              <div className="text-xs font-medium text-[#475569]">Verified Aadhaar Identity</div>
+                              <div className="text-sm font-mono font-bold text-[#1F2924] tracking-widest">
+                                •••• •••• {aadhaarLast4 || aadhaarRaw.slice(-4) || '••••'}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleResetAadhaar}
+                            className="text-xs text-[#475569] hover:text-[#C94C4C] underline transition-colors self-start sm:self-auto font-medium"
+                          >
+                            Re-verify / Change
+                          </button>
+                        </div>
+                      ) : (
+                        /* UNVERIFIED / PENDING OTP STATE */
+                        <div className="space-y-3">
+                          <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+                            <div className="flex-1">
+                              <label htmlFor="aadhaarNumber" className="block text-xs font-medium text-[#475569] mb-1">
+                                Aadhaar Number (12 digits)
+                              </label>
+                              <input
+                                id="aadhaarNumber"
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={14} // 12 digits + 2 spaces
+                                value={formattedAadhaarDisplay}
+                                onChange={handleAadhaarChange}
+                                placeholder="5432 8765 4321"
+                                disabled={aadhaarLoading || (aadhaarOtpSent && aadhaarCooldown > 0)}
+                                className="block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm font-mono tracking-wider text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F] transition-colors"
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              onClick={handleSendAadhaarOtp}
+                              disabled={aadhaarLoading || aadhaarRaw.length !== 12 || (aadhaarOtpSent && aadhaarCooldown > 0)}
+                              className="whitespace-nowrap sm:w-auto h-[38px] px-4 text-xs font-medium"
+                            >
+                              {aadhaarLoading
+                                ? 'Sending OTP...'
+                                : aadhaarOtpSent && aadhaarCooldown > 0
+                                ? `Resend (${aadhaarCooldown}s)`
+                                : aadhaarOtpSent
+                                ? 'Resend Aadhaar OTP'
+                                : 'Verify Aadhaar'}
+                            </Button>
+                          </div>
+
+                          {/* OTP INPUT STEP */}
+                          {aadhaarOtpSent && (
+                            <div className="p-4 bg-white border border-[#DDE3DD] rounded-md shadow-card space-y-3">
+                              <div className="flex items-start gap-2">
+                                <span className="text-[#2F6B4F] text-base leading-none">📱</span>
+                                <div className="text-xs text-[#475569] leading-relaxed">
+                                  <span className="font-semibold text-[#1F2924]">OTP dispatched: </span>
+                                  Enter the 6-digit OTP sent to the mobile number registered with your Aadhaar
+                                  {aadhaarMaskedMobile ? (
+                                    <span className="font-mono font-semibold text-[#1F2924] ml-1">({aadhaarMaskedMobile})</span>
+                                  ) : null}.
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+                                <div className="flex-1">
+                                  <label htmlFor="aadhaarOtpInput" className="block text-xs font-medium text-[#475569] mb-1">
+                                    6-Digit Aadhaar OTP
+                                  </label>
+                                  <input
+                                    id="aadhaarOtpInput"
+                                    type="text"
+                                    inputMode="numeric"
+                                    maxLength={6}
+                                    value={aadhaarOtpCode}
+                                    onChange={(e) => setAadhaarOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                    placeholder="e.g. 123456"
+                                    disabled={aadhaarOtpLoading}
+                                    className="block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm font-mono tracking-widest text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F] transition-colors"
+                                  />
+                                </div>
+                                <Button
+                                  type="button"
+                                  onClick={handleVerifyAadhaarOtp}
+                                  disabled={aadhaarOtpLoading || aadhaarOtpCode.length !== 6}
+                                  className="whitespace-nowrap sm:w-auto h-[38px] px-4 text-xs font-medium bg-[#2F6B4F] hover:bg-[#24543D]"
+                                >
+                                  {aadhaarOtpLoading ? 'Verifying...' : 'Submit Aadhaar OTP'}
+                                </Button>
+                              </div>
+
+                              <div className="flex items-center justify-between text-xs text-[#68736D] pt-1">
+                                <span>Max 3 verification attempts.</span>
+                                {aadhaarCooldown > 0 ? (
+                                  <span className="text-[#8A968F]">Resend in {aadhaarCooldown}s</span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={handleSendAadhaarOtp}
+                                    className="text-[#2F6B4F] hover:underline font-medium"
+                                  >
+                                    Resend Aadhaar OTP
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Aadhaar Alerts */}
+                          {aadhaarError && (
+                            <div className="text-xs text-[#C94C4C] bg-red-50 p-2.5 rounded border border-red-200">
+                              {aadhaarError}
+                            </div>
+                          )}
+                          {aadhaarSuccessMsg && (
+                            <div className="text-xs text-[#2F6B4F] bg-[#EAF2EC] p-2.5 rounded border border-[#7FAF78]">
+                              {aadhaarSuccessMsg}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -608,7 +1093,6 @@ export default function Register() {
                       />
                     </div>
 
-                    {/* Verify OTP Button: Beside on desktop, stacked on mobile */}
                     <div className="mb-4">
                       <button
                         type="button"
@@ -637,7 +1121,6 @@ export default function Register() {
                     </div>
                   </div>
 
-                  {/* OTP Input Form - Shown after code dispatch */}
                   {otpSent && !otpVerified && (
                     <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-md">
                       <label htmlFor="otpCode" className="block text-xs font-semibold text-[#1F2924] mb-1.5">
@@ -756,223 +1239,1142 @@ export default function Register() {
           </div>
         )}
 
-        {/* RECIPIENT REGISTRATION FLOW */}
+        {/* ============================================================ */}
+        {/* RECIPIENT ORGANIZATION REGISTRATION FLOW (DYNAMIC FORMS) */}
+        {/* ============================================================ */}
         {role === 'RECIPIENT' && (
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
-              <Select
-                id="recipientType"
-                label="Recipient Organization Type"
-                value={recipientType}
-                onChange={(e) => setRecipientType(e.target.value)}
-                required
-                options={[
-                  { value: 'NGO', label: 'NGO' },
-                  { value: 'Orphanage', label: 'Orphanage' },
-                  { value: 'Old Age Home', label: 'Old Age Home' },
-                  { value: 'Government Hospital', label: 'Government Hospital' },
-                  { value: 'Private Hospital', label: 'Private Hospital' },
-                  { value: 'School', label: 'School' },
-                  { value: 'Government School', label: 'Government School' },
-                  { value: 'Shelter Home', label: 'Shelter Home' },
-                  { value: 'Community Center', label: 'Community Center' },
-                  { value: 'Food Relief Organization', label: 'Food Relief Organization' },
-                  { value: 'Charitable Trust', label: 'Charitable Trust' },
-                  { value: 'Other', label: 'Other' },
-                ]}
-              />
-              <Input
-                id="recipientOrgName"
-                label="Organization Legal Name"
-                value={recipientOrgName}
-                onChange={(e) => setRecipientOrgName(e.target.value)}
-                required
-                placeholder="e.g. Hope Social Welfare Trust"
-              />
-              <Input
-                id="recipientRegNumber"
-                label="Registration / Trust / Society Number"
-                value={recipientRegNumber}
-                onChange={(e) => setRecipientRegNumber(e.target.value)}
-                placeholder="e.g. TRUST/1042/2018"
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Input
-                  id="contactPersonName"
-                  label="Authorized Officer Name"
-                  value={contactPersonName}
-                  onChange={(e) => setContactPersonName(e.target.value)}
-                  required
-                  placeholder="e.g. Priya Sharma"
-                />
-                <Input
-                  id="contactPersonRole"
-                  label="Designation / Official Capacity"
-                  placeholder="e.g. Kitchen Coordinator"
-                  value={contactPersonRole}
-                  onChange={(e) => setContactPersonRole(e.target.value)}
-                />
+          <div>
+            {/* FIRST SELECTION: "Select Recipient Type" */}
+            <div className="mb-6 pb-6 border-b border-[#DDE3DD]">
+              <label className="block text-sm font-semibold text-[#1F2924] mb-1">
+                Select Recipient Type <span className="text-[#C94C4C]">*</span>
+              </label>
+              <p className="text-xs text-[#68736D] mb-3">
+                Select your organization or institutional category to display the tailored registration form:
+              </p>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {RECIPIENT_TYPES.map((type) => {
+                  const isSelected = recipientType === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => {
+                        setRecipientType(type);
+                        setFormError('');
+                      }}
+                      className={`p-3 text-left border rounded-md transition-colors text-xs font-medium flex items-center justify-between ${
+                        isSelected
+                          ? 'border-[#2F6B4F] bg-[#EAF2EC] text-[#2F6B4F] font-semibold ring-1 ring-[#2F6B4F]'
+                          : 'border-[#DDE3DD] bg-white text-[#1F2924] hover:border-[#7FAF78]'
+                      }`}
+                    >
+                      <span>{type}</span>
+                      {isSelected && <span className="text-[#2F6B4F] font-bold">✓</span>}
+                    </button>
+                  );
+                })}
               </div>
+
+              {!recipientType && (
+                <p className="text-xs text-[#D99A2B] font-medium mt-3 bg-amber-50 p-2.5 rounded border border-amber-200">
+                  Please select a recipient organization type above to view and complete the registration form.
+                </p>
+              )}
             </div>
 
-            {/* Email OTP Verification */}
-            <div className="mb-6 pb-6 border-b border-[#DDE3DD]">
-              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
-                <div className="flex-1">
-                  <Input
-                    id="recipientEmail"
-                    type="email"
-                    label="Official Email Address"
-                    value={email}
-                    disabled={otpVerified}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    placeholder="contact@organization.org"
-                    autoComplete="email"
-                  />
-                </div>
-                <div className="mb-4">
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    disabled={otpLoading || otpVerified || cooldown > 0}
-                    className={`h-[42px] px-4 rounded-md text-sm font-semibold whitespace-nowrap transition-colors w-full sm:w-auto ${
-                      otpVerified
-                        ? 'bg-[#EAF2EC] text-[#2F6B4F] border border-[#7FAF78] cursor-default inline-flex items-center justify-center gap-1.5'
-                        : 'bg-[#2F6B4F] hover:bg-[#25563F] text-white shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
-                    }`}
-                  >
-                    {otpVerified ? (
-                      <>
-                        <span className="font-bold">✓</span> Verified
-                      </>
-                    ) : otpLoading ? (
-                      'Sending...'
-                    ) : cooldown > 0 ? (
-                      `Resend (${cooldown}s)`
-                    ) : otpSent ? (
-                      'Resend OTP'
-                    ) : (
-                      'Verify OTP'
-                    )}
-                  </button>
-                </div>
-              </div>
+            {/* AFTER SELECTION: DISPLAY RELEVANT FIELDS FOR SELECTED TYPE */}
+            {recipientType && (
+              <form onSubmit={handleSubmit} noValidate>
+                {/* 1. NGO */}
+                {recipientType === 'NGO' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">NGO Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for non-governmental welfare organizations.</p>
+                    </div>
 
-              {otpSent && !otpVerified && (
-                <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-md">
-                  <label htmlFor="otpCodeRecipient" className="block text-xs font-semibold text-[#1F2924] mb-1.5">
-                    Enter 6-digit verification code sent to {email}
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="otpCodeRecipient"
-                      type="text"
-                      maxLength={6}
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
-                      placeholder="123456"
-                      className="block w-36 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-center tracking-widest font-mono text-[#1F2924] focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                    <Input
+                      id="ngoName"
+                      label="NGO Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Navjeevan Welfare Society"
                     />
-                    <Button
-                      type="button"
-                      variant="primary"
-                      onClick={handleVerifyOtp}
-                      disabled={otpLoading}
-                    >
-                      {otpLoading ? 'Verifying...' : 'Submit Code'}
-                    </Button>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="ngoReg"
+                        label="Registration Number"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        placeholder="e.g. NGO-REG-2015-889"
+                      />
+                      <Input
+                        id="ngoAuthPerson"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Sunita Deshmukh"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="ngoBeneficiaryCount"
+                        label="Beneficiary Count"
+                        value={beneficiaryCount}
+                        onChange={(e) => setBeneficiaryCount(e.target.value)}
+                        required
+                        placeholder="e.g. 200 people daily"
+                      />
+                      <Input
+                        id="ngoAreasServed"
+                        label="Areas Served"
+                        value={serviceArea}
+                        onChange={(e) => setServiceArea(e.target.value)}
+                        placeholder="e.g. Eastern Suburbs, Ward F"
+                      />
+                    </div>
+
+                    <Input
+                      id="ngoReceivingTime"
+                      label="Receiving Time"
+                      value={receivingTime}
+                      onChange={(e) => setReceivingTime(e.target.value)}
+                      required
+                      placeholder="e.g. 11:30 AM - 1:30 PM & 6:30 PM - 8:30 PM"
+                    />
+
+                    <div>
+                      <label htmlFor="ngoFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="ngoFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Cooked grain & vegetable meals, sealed packaged surplus"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. Orphanage */}
+                {recipientType === 'Orphanage' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Orphanage Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for children care homes and shelter trusts.</p>
+                    </div>
+
+                    <Input
+                      id="orphanageName"
+                      label="Organization Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Bal Kalyan Child Care Home"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="orphanageReg"
+                        label="Registration / Authorization"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        placeholder="e.g. CWC-REG-2018-041"
+                      />
+                      <Input
+                        id="orphanageAuthPerson"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Sister Maria Theresa"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="orphanageChildrenCount"
+                        label="Number of Children"
+                        value={childrenCount}
+                        onChange={(e) => setChildrenCount(e.target.value)}
+                        required
+                        placeholder="e.g. 55 children"
+                      />
+                      <Input
+                        id="orphanageAgeGroups"
+                        label="Age Groups"
+                        value={ageGroups}
+                        onChange={(e) => setAgeGroups(e.target.value)}
+                        placeholder="e.g. 5 to 16 years"
+                      />
+                    </div>
+
+                    <Input
+                      id="orphanageMealTimings"
+                      label="Meal Timings"
+                      value={mealTimings}
+                      onChange={(e) => setMealTimings(e.target.value)}
+                      required
+                      placeholder="e.g. Breakfast 7:30 AM, Lunch 12:30 PM, Dinner 7:30 PM"
+                    />
+
+                    <div>
+                      <label htmlFor="orphanageFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="orphanageFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Freshly cooked healthy meals, fruits, milk products, bakery goods"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+
+                    <Input
+                      id="orphanageDietaryRestrictions"
+                      label="Dietary Restrictions"
+                      value={dietaryRestrictions}
+                      onChange={(e) => setDietaryRestrictions(e.target.value)}
+                      placeholder="e.g. Mildly spiced, strictly hygienic packaging, no peanuts"
+                    />
+                  </div>
+                )}
+
+                {/* 3. Old Age Home */}
+                {recipientType === 'Old Age Home' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Old Age Home Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for elder care facilities and retirement residences.</p>
+                    </div>
+
+                    <Input
+                      id="oldAgeName"
+                      label="Home Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Vrudhashram Sneha Sadan"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="oldAgeReg"
+                        label="Registration / Authorization"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        placeholder="e.g. TRUST-SR-892"
+                      />
+                      <Input
+                        id="oldAgeAuthPerson"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Dr. K. V. Raman"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="oldAgeResidentCount"
+                        label="Resident Count"
+                        value={residentCount}
+                        onChange={(e) => setResidentCount(e.target.value)}
+                        required
+                        placeholder="e.g. 42 residents"
+                      />
+                      <Input
+                        id="oldAgeMealTimings"
+                        label="Meal Timings"
+                        value={mealTimings}
+                        onChange={(e) => setMealTimings(e.target.value)}
+                        required
+                        placeholder="e.g. Lunch 12:00 PM, Dinner 7:00 PM"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="oldAgeFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="oldAgeFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Soft cooked rice, dal, steamed khichdi, mild vegetarian food"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+
+                    <Input
+                      id="oldAgeDietaryRestrictions"
+                      label="Dietary Restrictions"
+                      value={dietaryRestrictions}
+                      onChange={(e) => setDietaryRestrictions(e.target.value)}
+                      placeholder="e.g. Low salt, diabetic-friendly, low spice, easy to chew"
+                    />
+                  </div>
+                )}
+
+                {/* 4. Government Hospital */}
+                {recipientType === 'Government Hospital' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Government Hospital Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for government healthcare and attendant relief cells.</p>
+                    </div>
+
+                    <Input
+                      id="govtHospName"
+                      label="Hospital Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Civil District General Hospital"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="govtHospId"
+                        label="Government Identification / Registration"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        required
+                        placeholder="e.g. GOVT-HOSP-ID-334"
+                      />
+                      <Input
+                        id="govtHospOfficer"
+                        label="Authorized Officer"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Dr. Anjali Mehta, Medical Superintendent"
+                      />
+                    </div>
+
+                    <Input
+                      id="govtHospAuthDoc"
+                      label="Supporting Authorization (Ref / Order No.)"
+                      value={supportingAuthorization}
+                      onChange={(e) => setSupportingAuthorization(e.target.value)}
+                      placeholder="e.g. Health Directorate Order No. 402/2024"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="govtHospArea"
+                        label="Receiving Area"
+                        value={receivingArea}
+                        onChange={(e) => setReceivingArea(e.target.value)}
+                        required
+                        placeholder="e.g. Gate 2 Attendant Food Distribution Hall"
+                      />
+                      <Input
+                        id="govtHospTime"
+                        label="Preferred Receiving Time"
+                        value={receivingTime}
+                        onChange={(e) => setReceivingTime(e.target.value)}
+                        required
+                        placeholder="e.g. 11:30 AM - 1:00 PM & 6:00 PM - 7:30 PM"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="govtHospFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="govtHospFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Hygienic meal packs for patient attendants and night staff"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 5. Private Hospital */}
+                {recipientType === 'Private Hospital' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Private Hospital Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for charitable healthcare and attendant relief services.</p>
+                    </div>
+
+                    <Input
+                      id="privHospName"
+                      label="Hospital Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Lifeline Charitable Hospital"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="privHospReg"
+                        label="License / Registration"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        required
+                        placeholder="e.g. HOSP-LIC-2016-102"
+                      />
+                      <Input
+                        id="privHospAuth"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. R. K. Singhania (Admin Head)"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="privHospCap"
+                        label="Receiving Capacity"
+                        value={receivingCapacity}
+                        onChange={(e) => setReceivingCapacity(e.target.value)}
+                        required
+                        placeholder="e.g. Up to 120 meal packets daily"
+                      />
+                      <Input
+                        id="privHospTime"
+                        label="Preferred Time"
+                        value={receivingTime}
+                        onChange={(e) => setReceivingTime(e.target.value)}
+                        required
+                        placeholder="e.g. 12:30 PM - 2:00 PM & 7:30 PM - 9:00 PM"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="privHospFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="privHospFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Pre-packaged meals for community patient attendant lounge"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 6. School */}
+                {recipientType === 'School' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">School Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for educational institutions and community schools.</p>
+                    </div>
+
+                    <Input
+                      id="schoolName"
+                      label="School Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Saraswati Vidya Mandir"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="schoolReg"
+                        label="Registration / ID"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        placeholder="e.g. SCH-AFF-5044"
+                      />
+                      <Input
+                        id="schoolPrincipal"
+                        label="Principal / Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Mrs. Leela Nair"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="schoolStudentCount"
+                        label="Student Count"
+                        value={studentCount}
+                        onChange={(e) => setStudentCount(e.target.value)}
+                        required
+                        placeholder="e.g. 280 students"
+                      />
+                      <Input
+                        id="schoolGradeRange"
+                        label="Grade / Age Range"
+                        value={gradeAgeRange}
+                        onChange={(e) => setGradeAgeRange(e.target.value)}
+                        placeholder="e.g. Grades 1 to 8 (Age 6-14)"
+                      />
+                    </div>
+
+                    <Input
+                      id="schoolMealTiming"
+                      label="Meal Timing"
+                      value={mealTimings}
+                      onChange={(e) => setMealTimings(e.target.value)}
+                      required
+                      placeholder="e.g. Lunch recess 12:45 PM - 1:30 PM"
+                    />
+
+                    <div>
+                      <label htmlFor="schoolFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements / Restrictions <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="schoolFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Wholesome vegetarian lunch, baked snacks, milk/fruit supplements"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 7. Government School */}
+                {recipientType === 'Government School' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Government School Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for government-run primary and secondary schools.</p>
+                    </div>
+
+                    <Input
+                      id="govtSchoolName"
+                      label="School Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Zilla Parishad Primary School No. 4"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="govtSchoolId"
+                        label="Government School ID"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        required
+                        placeholder="e.g. UDISE-27210500142"
+                      />
+                      <Input
+                        id="govtSchoolHeadTeacher"
+                        label="Head Teacher"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Shri Deepak Patil"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="govtSchoolStudentCount"
+                        label="Student Count"
+                        value={studentCount}
+                        onChange={(e) => setStudentCount(e.target.value)}
+                        required
+                        placeholder="e.g. 165 students"
+                      />
+                      <Input
+                        id="govtSchoolGradeRange"
+                        label="Grade Range"
+                        value={gradeAgeRange}
+                        onChange={(e) => setGradeAgeRange(e.target.value)}
+                        placeholder="e.g. Primary 1 to 5"
+                      />
+                    </div>
+
+                    <Input
+                      id="govtSchoolMealTiming"
+                      label="Meal Timing"
+                      value={mealTimings}
+                      onChange={(e) => setMealTimings(e.target.value)}
+                      required
+                      placeholder="e.g. Mid-day recess 12:15 PM"
+                    />
+
+                    <div>
+                      <label htmlFor="govtSchoolFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="govtSchoolFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Fresh cooked food, nutrition items to supplement mid-day meal"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 8. Shelter Home */}
+                {recipientType === 'Shelter Home' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Shelter Home Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for night shelters, transit homes, and crisis shelters.</p>
+                    </div>
+
+                    <Input
+                      id="shelterName"
+                      label="Shelter Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. City Night Shelter Shelter Care"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="shelterReg"
+                        label="Authorization / Registration"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        placeholder="e.g. SHELTER-AUTH-2021"
+                      />
+                      <Input
+                        id="shelterAuthPerson"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Mohammed Farooq"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="shelterCapacity"
+                        label="Capacity / Occupancy"
+                        value={capacityOccupancy}
+                        onChange={(e) => setCapacityOccupancy(e.target.value)}
+                        required
+                        placeholder="e.g. 75 night occupants"
+                      />
+                      <Input
+                        id="shelterMealTimings"
+                        label="Meal Timings"
+                        value={mealTimings}
+                        onChange={(e) => setMealTimings(e.target.value)}
+                        required
+                        placeholder="e.g. Dinner distribution 8:00 PM - 9:30 PM"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="shelterFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="shelterFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Hot cooked food, surplus from canteens/events, breads, packaged items"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 9. Community Center */}
+                {recipientType === 'Community Center' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Community Center Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for local community centers and welfare hubs.</p>
+                    </div>
+
+                    <Input
+                      id="commCenterName"
+                      label="Center Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Gandhi Nagar Community Vikas Kendra"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="commAuthPerson"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Meenakshi Sundaram"
+                      />
+                      <Input
+                        id="commTypicalServed"
+                        label="Typical People Served"
+                        value={typicalPeopleServed}
+                        onChange={(e) => setTypicalPeopleServed(e.target.value)}
+                        required
+                        placeholder="e.g. 60-100 local residents"
+                      />
+                    </div>
+
+                    <Input
+                      id="commActivityDetails"
+                      label="Activity / Event Details"
+                      value={activityEventDetails}
+                      onChange={(e) => setActivityEventDetails(e.target.value)}
+                      placeholder="e.g. Daily elder gatherings, after-school study classes, weekend meals"
+                    />
+
+                    <Input
+                      id="commReceivingTime"
+                      label="Receiving Time"
+                      value={receivingTime}
+                      onChange={(e) => setReceivingTime(e.target.value)}
+                      required
+                      placeholder="e.g. 4:00 PM - 6:30 PM"
+                    />
+
+                    <div>
+                      <label htmlFor="commFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Meal Requirement <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="commFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Wholesome vegetarian food, cooked meals ready for distribution"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 10. Food Relief Organization */}
+                {recipientType === 'Food Relief Organization' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Food Relief Organization Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for hunger relief groups and food rescue networks.</p>
+                    </div>
+
+                    <Input
+                      id="reliefName"
+                      label="Organization Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Annapurna Food Relief Network"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="reliefReg"
+                        label="Registration"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        placeholder="e.g. REG-FOOD-RELIEF-2019"
+                      />
+                      <Input
+                        id="reliefAuth"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Vivek Kapoor"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="reliefBeneficiaries"
+                        label="Beneficiary Count"
+                        value={beneficiaryCount}
+                        onChange={(e) => setBeneficiaryCount(e.target.value)}
+                        required
+                        placeholder="e.g. 500+ daily beneficiaries"
+                      />
+                      <Input
+                        id="reliefCap"
+                        label="Receiving Capacity"
+                        value={receivingCapacity}
+                        onChange={(e) => setReceivingCapacity(e.target.value)}
+                        required
+                        placeholder="e.g. Up to 350 kg / 400 meals"
+                      />
+                    </div>
+
+                    <Input
+                      id="reliefAreas"
+                      label="Service Areas"
+                      value={serviceArea}
+                      onChange={(e) => setServiceArea(e.target.value)}
+                      placeholder="e.g. Transit points, slum settlements, migrant clusters"
+                    />
+
+                    <div>
+                      <label htmlFor="reliefFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="reliefFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. High volume surplus from banquets, hostels, cafeterias"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 11. Charitable Trust */}
+                {recipientType === 'Charitable Trust' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Charitable Trust Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for registered public and charitable trusts.</p>
+                    </div>
+
+                    <Input
+                      id="trustName"
+                      label="Trust Name"
+                      value={recipientOrgName}
+                      onChange={(e) => setRecipientOrgName(e.target.value)}
+                      required
+                      placeholder="e.g. Seva Parmo Dharma Charitable Trust"
+                    />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="trustReg"
+                        label="Trust Registration"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        required
+                        placeholder="e.g. TRUST-REG-E-10492"
+                      />
+                      <Input
+                        id="trustAuth"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Trustee Govind Shah"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="trustBeneficiaries"
+                        label="Beneficiaries"
+                        value={beneficiaryCount}
+                        onChange={(e) => setBeneficiaryCount(e.target.value)}
+                        required
+                        placeholder="e.g. 150 underprivileged families"
+                      />
+                      <Input
+                        id="trustServiceArea"
+                        label="Service Area"
+                        value={serviceArea}
+                        onChange={(e) => setServiceArea(e.target.value)}
+                        placeholder="e.g. North Zone & adjacent bastis"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="trustFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="trustFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Cooked grain and curry meals, surplus baked items"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 12. Other */}
+                {recipientType === 'Other' && (
+                  <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                    <div className="border-l-2 border-[#2F6B4F] pl-3 py-0.5">
+                      <h2 className="text-sm font-semibold text-[#1F2924]">Other Organization Information</h2>
+                      <p className="text-xs text-[#68736D]">Details for institutional recipients not listed above.</p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="otherType"
+                        label="Organization Type"
+                        value={customOrgType}
+                        onChange={(e) => setCustomOrgType(e.target.value)}
+                        required
+                        placeholder="e.g. Vocational Hostel, Disaster Camp"
+                      />
+                      <Input
+                        id="otherName"
+                        label="Organization Name"
+                        value={recipientOrgName}
+                        onChange={(e) => setRecipientOrgName(e.target.value)}
+                        required
+                        placeholder="e.g. Pragati Vocational Youth Center"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="otherAuth"
+                        label="Authorized Person"
+                        value={recipientAuthorizedPerson}
+                        onChange={(e) => setRecipientAuthorizedPerson(e.target.value)}
+                        required
+                        placeholder="e.g. Anil Verma"
+                      />
+                      <Input
+                        id="otherReg"
+                        label="Registration / Authorization (where applicable)"
+                        value={recipientRegNumber}
+                        onChange={(e) => setRecipientRegNumber(e.target.value)}
+                        placeholder="e.g. REG-1092"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <Input
+                        id="otherBeneficiaries"
+                        label="Beneficiaries"
+                        value={beneficiaryCount}
+                        onChange={(e) => setBeneficiaryCount(e.target.value)}
+                        required
+                        placeholder="e.g. 70 trainees & residents"
+                      />
+                      <Input
+                        id="otherTime"
+                        label="Receiving Time"
+                        value={receivingTime}
+                        onChange={(e) => setReceivingTime(e.target.value)}
+                        required
+                        placeholder="e.g. 1:00 PM - 2:30 PM & 7:00 PM - 8:30 PM"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="otherFoodReq" className="block text-sm font-medium text-[#1F2924] mb-1">
+                        Food Requirements <span className="text-[#C94C4C] ml-0.5">*</span>
+                      </label>
+                      <textarea
+                        id="otherFoodReq"
+                        rows={2}
+                        value={foodRequirements}
+                        onChange={(e) => setFoodRequirements(e.target.value)}
+                        required
+                        placeholder="e.g. Fresh cooked food, clean packaged surplus"
+                        className="mt-1 block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] placeholder-[#8A968F] shadow-card focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* COMMON FIELDS: Official Email Verification */}
+                <div className="mb-6 pb-6 border-b border-[#DDE3DD]">
+                  <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
+                    <div className="flex-1">
+                      <Input
+                        id="recipientEmail"
+                        type="email"
+                        label="Official Email Address"
+                        value={email}
+                        disabled={otpVerified}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                        placeholder="contact@organization.org"
+                        autoComplete="email"
+                      />
+                    </div>
+                    <div className="mb-4">
+                      <button
+                        type="button"
+                        onClick={handleSendOtp}
+                        disabled={otpLoading || otpVerified || cooldown > 0}
+                        className={`h-[42px] px-4 rounded-md text-sm font-semibold whitespace-nowrap transition-colors w-full sm:w-auto ${
+                          otpVerified
+                            ? 'bg-[#EAF2EC] text-[#2F6B4F] border border-[#7FAF78] cursor-default inline-flex items-center justify-center gap-1.5'
+                            : 'bg-[#2F6B4F] hover:bg-[#25563F] text-white shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed'
+                        }`}
+                      >
+                        {otpVerified ? (
+                          <>
+                            <span className="font-bold">✓</span> Verified
+                          </>
+                        ) : otpLoading ? (
+                          'Sending...'
+                        ) : cooldown > 0 ? (
+                          `Resend (${cooldown}s)`
+                        ) : otpSent ? (
+                          'Resend OTP'
+                        ) : (
+                          'Verify OTP'
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {otpSent && !otpVerified && (
+                    <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-md">
+                      <label htmlFor="otpCodeRecipient" className="block text-xs font-semibold text-[#1F2924] mb-1.5">
+                        Enter 6-digit verification code sent to {email}
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="otpCodeRecipient"
+                          type="text"
+                          maxLength={6}
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
+                          placeholder="123456"
+                          className="block w-36 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-center tracking-widest font-mono text-[#1F2924] focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                        />
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={handleVerifyOtp}
+                          disabled={otpLoading}
+                        >
+                          {otpLoading ? 'Verifying...' : 'Submit Code'}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {otpError && <p className="mt-2 text-xs font-medium text-red-600">{otpError}</p>}
+                  {otpSuccessMsg && <p className="mt-2 text-xs font-semibold text-[#2F6B4F]">{otpSuccessMsg}</p>}
+                </div>
+
+                {/* COMMON FIELDS: Contact Phone & Address */}
+                <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
+                  <Input
+                    id="phoneRecipient"
+                    type="tel"
+                    label="Official Phone Number"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    required
+                    placeholder="e.g. 9876543210"
+                  />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <Input
+                        id="streetRecipient"
+                        label="Facility Street Address"
+                        value={street}
+                        onChange={(e) => setStreet(e.target.value)}
+                        placeholder="Facility building, street, landmark"
+                      />
+                    </div>
+                    <Input
+                      id="cityRecipient"
+                      label="City"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      required
+                      placeholder="e.g. Mumbai"
+                    />
+                    <Input
+                      id="stateNameRecipient"
+                      label="State"
+                      value={stateName}
+                      onChange={(e) => setStateName(e.target.value)}
+                      required
+                      placeholder="e.g. Maharashtra"
+                    />
+                    <Input
+                      id="postalCodeRecipient"
+                      label="Postal Code / PIN"
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value)}
+                      placeholder="e.g. 400001"
+                    />
                   </div>
                 </div>
-              )}
 
-              {otpError && <p className="mt-2 text-xs font-medium text-red-600">{otpError}</p>}
-              {otpSuccessMsg && <p className="mt-2 text-xs font-semibold text-[#2F6B4F]">{otpSuccessMsg}</p>}
-            </div>
-
-            {/* Address */}
-            <div className="mb-6 pb-6 border-b border-[#DDE3DD] space-y-4">
-              <Input
-                id="phoneRecipient"
-                type="tel"
-                label="Phone Number"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                required
-                placeholder="e.g. 9876543210"
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <Input
-                    id="streetRecipient"
-                    label="Facility Street Address"
-                    value={street}
-                    onChange={(e) => setStreet(e.target.value)}
-                    placeholder="Facility building, street, landmark"
-                  />
+                {/* COMMON FIELDS: Password & Confirmation */}
+                <div className="mb-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-2">
+                    <Input
+                      id="passwordRecipient"
+                      type="password"
+                      label="Password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      autoComplete="new-password"
+                      placeholder="Min. 8 characters"
+                    />
+                    <Input
+                      id="confirmPasswordRecipient"
+                      type="password"
+                      label="Confirm Password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      autoComplete="new-password"
+                      placeholder="Re-enter password"
+                    />
+                  </div>
+                  <p className="text-xs text-[#68736D]">
+                    Password must be at least 8 characters and contain both letters and numbers.
+                  </p>
                 </div>
-                <Input
-                  id="cityRecipient"
-                  label="City"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  required
-                  placeholder="e.g. Mumbai"
-                />
-                <Input
-                  id="stateNameRecipient"
-                  label="State"
-                  value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
-                  required
-                  placeholder="e.g. Maharashtra"
-                />
-                <Input
-                  id="postalCodeRecipient"
-                  label="Postal Code / PIN"
-                  value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
-                  placeholder="e.g. 400001"
-                />
-              </div>
-            </div>
 
-            {/* Password */}
-            <div className="mb-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-2">
-                <Input
-                  id="passwordRecipient"
-                  type="password"
-                  label="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                  placeholder="Min. 8 characters"
-                />
-                <Input
-                  id="confirmPasswordRecipient"
-                  type="password"
-                  label="Confirm Password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                  placeholder="Re-enter password"
-                />
-              </div>
-              <p className="text-xs text-[#68736D]">
-                Password must be at least 8 characters and contain both letters and numbers.
-              </p>
-            </div>
-
-            <div className="mt-6">
-              <Button type="submit" variant="primary" disabled={submitting} className="w-full">
-                {submitting ? 'Creating Organization Account...' : 'Complete Recipient Registration'}
-              </Button>
-            </div>
-          </form>
+                <div className="mt-6">
+                  <Button type="submit" variant="primary" disabled={submitting} className="w-full">
+                    {submitting ? 'Creating Organization Account...' : `Complete ${recipientType} Registration`}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
 
         <div className="mt-6 pt-4 border-t border-[#DDE3DD] text-center text-sm text-[#475569]">

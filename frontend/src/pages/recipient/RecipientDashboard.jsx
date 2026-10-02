@@ -69,6 +69,162 @@ export default function RecipientDashboard() {
             </Card>
           </div>
 
+          {/* Type-Specific Organization Profile Details */}
+          {user?.profile && (
+            <div className="mb-8 bg-white border border-[#DDE3DD] rounded-lg p-5 shadow-sm">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4 pb-3 border-b border-[#EBEFEB]">
+                <div>
+                  <span className="text-xs font-semibold text-[#2F6B4F] uppercase tracking-wider">
+                    {user?.profile?.recipientType} Profile Details
+                  </span>
+                  <h2 className="text-lg font-bold text-[#1F2924] mt-0.5">
+                    {user?.profile?.organizationName}
+                  </h2>
+                </div>
+                <Badge variant="primary">{user?.profile?.recipientType}</Badge>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                {user?.profile?.authorizedPersonName && (
+                  <div>
+                    <span className="text-[#68736D] block">Authorized Person / Officer:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.authorizedPersonName}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.registrationNumber && (
+                  <div>
+                    <span className="text-[#68736D] block">Registration / ID:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.registrationNumber}
+                    </span>
+                  </div>
+                )}
+
+                {/* Type-Specific Beneficiary Metrics */}
+                {user?.profile?.beneficiaryCount && (
+                  <div>
+                    <span className="text-[#68736D] block">Beneficiaries Count:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.beneficiaryCount}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.childrenCount && (
+                  <div>
+                    <span className="text-[#68736D] block">Children Count & Age:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.childrenCount} {user?.profile?.ageGroups && `(${user?.profile?.ageGroups})`}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.residentCount && (
+                  <div>
+                    <span className="text-[#68736D] block">Resident Count:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.residentCount}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.studentCount && (
+                  <div>
+                    <span className="text-[#68736D] block">Student Count & Grade:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.studentCount} {user?.profile?.gradeAgeRange && `(${user?.profile?.gradeAgeRange})`}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.capacityOccupancy && (
+                  <div>
+                    <span className="text-[#68736D] block">Shelter Capacity / Occupancy:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.capacityOccupancy}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.typicalPeopleServed && (
+                  <div>
+                    <span className="text-[#68736D] block">Typical People Served:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.typicalPeopleServed}
+                    </span>
+                  </div>
+                )}
+
+                {/* Logistics */}
+                {user?.profile?.receivingTime && (
+                  <div>
+                    <span className="text-[#68736D] block">Receiving Time:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.receivingTime}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.mealTimings && (
+                  <div>
+                    <span className="text-[#68736D] block">Meal Timings:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.mealTimings}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.receivingArea && (
+                  <div>
+                    <span className="text-[#68736D] block">Receiving Area:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.receivingArea}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.receivingCapacity && (
+                  <div>
+                    <span className="text-[#68736D] block">Receiving Capacity:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.receivingCapacity}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.serviceArea && (
+                  <div>
+                    <span className="text-[#68736D] block">Service Areas:</span>
+                    <span className="font-semibold text-[#1F2924] mt-0.5 block">
+                      {user?.profile?.serviceArea}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.dietaryRestrictions && (
+                  <div className="sm:col-span-2">
+                    <span className="text-[#68736D] block">Dietary Restrictions:</span>
+                    <span className="font-medium text-[#C94C4C] mt-0.5 block">
+                      {user?.profile?.dietaryRestrictions}
+                    </span>
+                  </div>
+                )}
+
+                {user?.profile?.foodRequirements && (
+                  <div className="sm:col-span-2 lg:col-span-4 mt-1 pt-2 border-t border-[#F0F4F1]">
+                    <span className="text-[#68736D] block">Food Requirements:</span>
+                    <span className="text-[#1F2924] mt-0.5 block leading-relaxed">
+                      {user?.profile?.foodRequirements}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Pending Pickups / Claims */}
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-[#1F2924] mb-4">Pending Collections</h2>

@@ -9,6 +9,8 @@ const User = require('../models/User');
 const DonorProfile = require('../models/DonorProfile');
 const RecipientProfile = require('../models/RecipientProfile');
 const Otp = require('../models/Otp');
+const AadhaarSession = require('../models/AadhaarSession');
+const aadhaarService = require('../services/aadhaarService');
 const { sendOtpEmail } = require('../services/emailService');
 const { requireAuth } = require('../middleware/auth');
 
@@ -36,6 +38,23 @@ const otpVerifyLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: 'Too many verification attempts. Please wait a while before trying again.' },
 });
+
+const aadhaarSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 6, // 6 Aadhaar OTP dispatch requests per 15 minutes
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many Aadhaar verification requests. Please try again after 15 minutes.' },
+});
+
+const aadhaarVerifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 12, // 12 Aadhaar verification attempts per 15 minutes
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many verification attempts. Please wait a while before trying again.' },
+});
+
 
 const validRecipientTypes = [
   'NGO',
@@ -204,6 +223,150 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
 });
 
 // ==========================================
+// 2a. POST /api/auth/aadhaar/send-otp
+// ==========================================
+router.post('/aadhaar/send-otp', aadhaarSendLimiter, async (req, res) => {
+  try {
+    const { aadhaarNumber } = req.body;
+    if (!aadhaarNumber) {
+      return res.status(400).json({ message: 'Aadhaar number is required.' });
+    }
+
+    const cleanAadhaar = aadhaarNumber.toString().replace(/\s+/g, '');
+    if (!/^\d{12}$/.test(cleanAadhaar)) {
+      return res.status(400).json({ message: 'Please enter a valid 12-digit Aadhaar number.' });
+    }
+
+    if (!aadhaarService.validateAadhaarNumber(cleanAadhaar)) {
+      return res.status(400).json({ message: 'Invalid Aadhaar number checksum. Please check the digits and try again.' });
+    }
+
+    // Cryptographic one-way hash: raw Aadhaar is NEVER stored or logged
+    const hashedAadhaar = crypto.createHash('sha256').update(cleanAadhaar).digest('hex');
+
+    // Check resend cooldown (60 seconds) on any active session with this hashed Aadhaar
+    const recentSession = await AadhaarSession.findOne({
+      hashedAadhaar,
+      consumed: false,
+    }).sort({ createdAt: -1 });
+
+    if (recentSession) {
+      const now = new Date();
+      const secondsSinceLastResend = (now - new Date(recentSession.lastResentAt)) / 1000;
+      if (secondsSinceLastResend < 60) {
+        const remaining = Math.ceil(60 - secondsSinceLastResend);
+        return res.status(429).json({
+          message: `Please wait ${remaining} second${remaining === 1 ? '' : 's'} before requesting a new OTP.`,
+        });
+      }
+    }
+
+    // Call authorized provider
+    const providerResult = await aadhaarService.generateOtp(cleanAadhaar);
+
+    // Create session record (10 minute expiry)
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await AadhaarSession.create({
+      referenceId: providerResult.referenceId,
+      hashedAadhaar,
+      last4: cleanAadhaar.slice(-4),
+      maskedMobile: providerResult.maskedMobile,
+      expiresAt,
+      isVerified: false,
+      attempts: 0,
+      lastResentAt: new Date(),
+      consumed: false,
+    });
+
+    return res.status(200).json({
+      success: true,
+      referenceId: providerResult.referenceId,
+      maskedMobile: providerResult.maskedMobile,
+      message: 'OTP has been sent to the mobile number linked with your Aadhaar.',
+    });
+  } catch (error) {
+    if (error.code === 'PROVIDER_UNCONFIGURED') {
+      return res.status(503).json({
+        message: 'Aadhaar verification service is currently not configured on this server. Please contact support.',
+      });
+    }
+    if (error.code === 'INVALID_AADHAAR') {
+      return res.status(400).json({ message: error.message || 'Please enter a valid 12-digit Aadhaar number.' });
+    }
+    if (error.code === 'PROVIDER_RATE_LIMIT') {
+      return res.status(429).json({ message: 'Verification service rate limit exceeded. Please wait a moment and try again.' });
+    }
+    return res.status(502).json({
+      message: error.message || 'Failed to dispatch Aadhaar verification OTP. Please try again.',
+    });
+  }
+});
+
+// ==========================================
+// 2b. POST /api/auth/aadhaar/verify-otp
+// ==========================================
+router.post('/aadhaar/verify-otp', aadhaarVerifyLimiter, async (req, res) => {
+  try {
+    const { referenceId, otp } = req.body;
+    if (!referenceId || !otp) {
+      return res.status(400).json({ message: 'Reference ID and 6-digit OTP are required.' });
+    }
+
+    const cleanOtp = otp.toString().trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({ message: 'The OTP could not be verified. Please check the OTP and try again.' });
+    }
+
+    const session = await AadhaarSession.findOne({ referenceId, consumed: false });
+    if (!session) {
+      return res.status(400).json({ message: 'Verification session not found or already completed. Please request a new OTP.' });
+    }
+
+    if (new Date() > session.expiresAt) {
+      return res.status(400).json({ message: 'This OTP has expired. Please request a new OTP.' });
+    }
+
+    if (session.attempts >= session.maxAttempts) {
+      return res.status(429).json({ message: 'Maximum verification attempts exceeded. Please request a new OTP.' });
+    }
+
+    try {
+      await aadhaarService.verifyOtp(referenceId, cleanOtp);
+      session.isVerified = true;
+      await session.save();
+
+      return res.status(200).json({
+        success: true,
+        message: 'Aadhaar verified successfully.',
+        referenceId: session.referenceId,
+        last4: session.last4,
+        maskedMobile: session.maskedMobile,
+      });
+    } catch (verifyErr) {
+      session.attempts += 1;
+      await session.save();
+
+      const remainingAttempts = session.maxAttempts - session.attempts;
+      const attemptNote = remainingAttempts > 0
+        ? ` (${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining)`
+        : ' (Maximum attempts reached. Please request a new OTP)';
+
+      if (verifyErr.code === 'EXPIRED_OTP') {
+        return res.status(400).json({ message: 'This OTP has expired. Please request a new OTP.' });
+      }
+      return res.status(400).json({
+        message: (verifyErr.message || 'The OTP could not be verified.') + attemptNote,
+      });
+    }
+  } catch (error) {
+    if (error.code === 'PROVIDER_UNCONFIGURED') {
+      return res.status(503).json({ message: 'Aadhaar verification service is currently not configured.' });
+    }
+    return res.status(500).json({ message: 'Failed to verify Aadhaar OTP. Please try again.' });
+  }
+});
+
+// ==========================================
 // 3. POST /api/auth/register
 // ==========================================
 router.post('/register', async (req, res) => {
@@ -226,10 +389,29 @@ router.post('/register', async (req, res) => {
       fullName,
       eventSourceType,
       basicFoodSourceInfo,
+      aadhaarVerificationReference,
       // Recipient specific fields
       recipientType,
+      customOrgType,
       contactPersonName,
       contactPersonRole,
+      beneficiaryCount,
+      childrenCount,
+      residentCount,
+      studentCount,
+      capacityOccupancy,
+      typicalPeopleServed,
+      ageGroups,
+      gradeAgeRange,
+      serviceArea,
+      receivingArea,
+      receivingTime,
+      receivingCapacity,
+      mealTimings,
+      foodRequirements,
+      dietaryRestrictions,
+      supportingAuthorization,
+      activityEventDetails,
       // Address
       street,
       city,
@@ -286,6 +468,7 @@ router.post('/register', async (req, res) => {
     let primaryName = '';
     let validatedDonorType = null;
     let validatedRecipientType = null;
+    let effectiveAuthorizedPerson = (authorizedPersonName || contactPersonName || '').trim();
 
     if (role === 'DONOR') {
       if (!donorCategory || !validDonorCategories.includes(donorCategory)) {
@@ -329,27 +512,169 @@ router.post('/register', async (req, res) => {
         if (!city || !city.trim() || !state || !state.trim()) {
           return res.status(400).json({ message: 'City and State are required for individual donor address.' });
         }
+
+        // Aadhaar verification check: strictly mandatory for Individual Donors
+        if (!aadhaarVerificationReference || typeof aadhaarVerificationReference !== 'string') {
+          return res.status(400).json({
+            message: 'Aadhaar verification is required for Individual Donors. Please verify your Aadhaar with the OTP code first.',
+          });
+        }
+
+        const validAadhaarSession = await AadhaarSession.findOne({
+          referenceId: aadhaarVerificationReference.trim(),
+          isVerified: true,
+          consumed: false,
+        });
+
+        if (!validAadhaarSession || new Date() > validAadhaarSession.expiresAt) {
+          return res.status(400).json({
+            message: 'Aadhaar verification session has expired or is invalid. Please verify your Aadhaar again.',
+          });
+        }
+
         primaryName = fullName.trim();
       }
     } else if (role === 'RECIPIENT') {
       if (!recipientType || !validRecipientTypes.includes(recipientType)) {
         return res.status(400).json({
-          message: `Please select a valid recipient organization type from the allowed options.`,
+          message: 'Please select a valid recipient organization type from the allowed options.',
         });
       }
       validatedRecipientType = recipientType;
-      primaryName = (organizationName || 'Recipient Organization').trim();
+      primaryName = (organizationName || '').trim();
       if (!primaryName) {
-        return res.status(400).json({ message: 'Organization legal name is required.' });
+        return res.status(400).json({ message: 'Organization / institution name is required.' });
       }
+
+      if (!effectiveAuthorizedPerson) {
+        return res.status(400).json({ message: 'Authorized person / officer name is required.' });
+      }
+
       if (!city || !city.trim() || !state || !state.trim()) {
         return res.status(400).json({ message: 'City and State are required for organization address.' });
+      }
+
+      if (!foodRequirements || !foodRequirements.trim()) {
+        return res.status(400).json({ message: 'Food requirements are required.' });
+      }
+
+      // Dynamic recipient type-specific validations
+      if (recipientType === 'NGO') {
+        if (!beneficiaryCount || !beneficiaryCount.toString().trim()) {
+          return res.status(400).json({ message: 'Beneficiary count is required for NGO registration.' });
+        }
+        if (!receivingTime || !receivingTime.trim()) {
+          return res.status(400).json({ message: 'Receiving time is required for NGO registration.' });
+        }
+      } else if (recipientType === 'Orphanage') {
+        if (!childrenCount || !childrenCount.toString().trim()) {
+          return res.status(400).json({ message: 'Number of children is required for Orphanage registration.' });
+        }
+        if (!mealTimings || !mealTimings.trim()) {
+          return res.status(400).json({ message: 'Meal timings are required for Orphanage registration.' });
+        }
+      } else if (recipientType === 'Old Age Home') {
+        if (!residentCount || !residentCount.toString().trim()) {
+          return res.status(400).json({ message: 'Resident count is required for Old Age Home registration.' });
+        }
+        if (!mealTimings || !mealTimings.trim()) {
+          return res.status(400).json({ message: 'Meal timings are required for Old Age Home registration.' });
+        }
+      } else if (recipientType === 'Government Hospital') {
+        if (!registrationNumber || !registrationNumber.trim()) {
+          return res.status(400).json({ message: 'Government identification / registration number is required.' });
+        }
+        if (!receivingArea || !receivingArea.trim()) {
+          return res.status(400).json({ message: 'Receiving area is required for Government Hospital registration.' });
+        }
+        if (!receivingTime || !receivingTime.trim()) {
+          return res.status(400).json({ message: 'Preferred receiving time is required for Government Hospital registration.' });
+        }
+      } else if (recipientType === 'Private Hospital') {
+        if (!registrationNumber || !registrationNumber.trim()) {
+          return res.status(400).json({ message: 'Hospital license / registration number is required.' });
+        }
+        if (!receivingCapacity || !receivingCapacity.trim()) {
+          return res.status(400).json({ message: 'Receiving capacity is required for Private Hospital registration.' });
+        }
+        if (!receivingTime || !receivingTime.trim()) {
+          return res.status(400).json({ message: 'Preferred time is required for Private Hospital registration.' });
+        }
+      } else if (recipientType === 'School') {
+        if (!studentCount || !studentCount.toString().trim()) {
+          return res.status(400).json({ message: 'Student count is required for School registration.' });
+        }
+        if (!mealTimings || !mealTimings.trim()) {
+          return res.status(400).json({ message: 'Meal timing is required for School registration.' });
+        }
+      } else if (recipientType === 'Government School') {
+        if (!registrationNumber || !registrationNumber.trim()) {
+          return res.status(400).json({ message: 'Government school ID is required.' });
+        }
+        if (!studentCount || !studentCount.toString().trim()) {
+          return res.status(400).json({ message: 'Student count is required for Government School registration.' });
+        }
+        if (!mealTimings || !mealTimings.trim()) {
+          return res.status(400).json({ message: 'Meal timing is required for Government School registration.' });
+        }
+      } else if (recipientType === 'Shelter Home') {
+        if (!capacityOccupancy || !capacityOccupancy.toString().trim()) {
+          return res.status(400).json({ message: 'Capacity / occupancy is required for Shelter Home registration.' });
+        }
+        if (!mealTimings || !mealTimings.trim()) {
+          return res.status(400).json({ message: 'Meal timings are required for Shelter Home registration.' });
+        }
+      } else if (recipientType === 'Community Center') {
+        if (!typicalPeopleServed || !typicalPeopleServed.toString().trim()) {
+          return res.status(400).json({ message: 'Typical people served is required for Community Center registration.' });
+        }
+        if (!receivingTime || !receivingTime.trim()) {
+          return res.status(400).json({ message: 'Receiving time is required for Community Center registration.' });
+        }
+      } else if (recipientType === 'Food Relief Organization') {
+        if (!beneficiaryCount || !beneficiaryCount.toString().trim()) {
+          return res.status(400).json({ message: 'Beneficiary count is required for Food Relief Organization registration.' });
+        }
+        if (!receivingCapacity || !receivingCapacity.trim()) {
+          return res.status(400).json({ message: 'Receiving capacity is required for Food Relief Organization registration.' });
+        }
+      } else if (recipientType === 'Charitable Trust') {
+        if (!registrationNumber || !registrationNumber.trim()) {
+          return res.status(400).json({ message: 'Trust registration number is required.' });
+        }
+        if (!beneficiaryCount || !beneficiaryCount.toString().trim()) {
+          return res.status(400).json({ message: 'Beneficiaries information is required for Charitable Trust registration.' });
+        }
+      } else if (recipientType === 'Other') {
+        if (!customOrgType || !customOrgType.trim()) {
+          return res.status(400).json({ message: 'Organization type is required for Other.' });
+        }
+        if (!beneficiaryCount || !beneficiaryCount.toString().trim()) {
+          return res.status(400).json({ message: 'Beneficiaries count or description is required.' });
+        }
+        if (!receivingTime || !receivingTime.trim()) {
+          return res.status(400).json({ message: 'Receiving time is required.' });
+        }
       }
     }
 
     // Hash password
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
+
+    const isIndividualDonor = role === 'DONOR' && validatedDonorType === 'INDIVIDUAL';
+    let verifiedAadhaarSession = null;
+    if (isIndividualDonor) {
+      verifiedAadhaarSession = await AadhaarSession.findOne({
+        referenceId: aadhaarVerificationReference.trim(),
+        isVerified: true,
+        consumed: false,
+      });
+      if (verifiedAadhaarSession) {
+        verifiedAadhaarSession.consumed = true;
+        await verifiedAadhaarSession.save();
+      }
+    }
 
     // Create User record with all required schema fields
     const newUser = await User.create({
@@ -362,6 +687,8 @@ router.post('/register', async (req, res) => {
       emailVerified: true,
       accountStatus: 'ACTIVE',
       phone: phone.trim(),
+      aadhaarVerified: isIndividualDonor,
+      aadhaarVerificationReference: isIndividualDonor && verifiedAadhaarSession ? verifiedAadhaarSession.referenceId : null,
     });
 
     const coordinates = [
@@ -370,8 +697,9 @@ router.post('/register', async (req, res) => {
     ];
 
     // Create profile
+    let newProfile = null;
     if (role === 'DONOR') {
-      await DonorProfile.create({
+      newProfile = await DonorProfile.create({
         userId: newUser._id,
         donorCategory: validatedDonorType,
         // Certified / Organization fields
@@ -392,8 +720,10 @@ router.post('/register', async (req, res) => {
         fullName: validatedDonorType === 'INDIVIDUAL' ? fullName.trim() : '',
         eventSourceType: validatedDonorType === 'INDIVIDUAL' ? eventSourceType : null,
         basicFoodSourceInfo: validatedDonorType === 'INDIVIDUAL' ? basicFoodSourceInfo.trim() : '',
-        aadhaarVerified: false,
-        verificationStatus: validatedDonorType === 'INDIVIDUAL' ? 'PENDING' : 'NOT_REQUIRED',
+        aadhaarVerified: isIndividualDonor,
+        verificationStatus: isIndividualDonor ? 'VERIFIED' : 'NOT_REQUIRED',
+        aadhaarVerificationReference: isIndividualDonor && verifiedAadhaarSession ? verifiedAadhaarSession.referenceId : null,
+        verificationReference: isIndividualDonor && verifiedAadhaarSession ? verifiedAadhaarSession.referenceId : null,
         // Shared contact & location
         phone: phone.trim(),
         address: {
@@ -405,13 +735,31 @@ router.post('/register', async (req, res) => {
         location: { type: 'Point', coordinates },
       });
     } else if (role === 'RECIPIENT') {
-      await RecipientProfile.create({
+      newProfile = await RecipientProfile.create({
         userId: newUser._id,
         organizationName: primaryName,
         recipientType: validatedRecipientType,
-        registrationNumber: registrationNumber || '',
-        contactPersonName: contactPersonName || fullName || 'Authorized Representative',
-        contactPersonRole: contactPersonRole || '',
+        customOrgType: (customOrgType || '').trim(),
+        registrationNumber: (registrationNumber || '').trim(),
+        authorizedPersonName: effectiveAuthorizedPerson,
+        authorizedPersonRole: (contactPersonRole || '').trim(),
+        beneficiaryCount: (beneficiaryCount || '').toString().trim(),
+        childrenCount: (childrenCount || '').toString().trim(),
+        residentCount: (residentCount || '').toString().trim(),
+        studentCount: (studentCount || '').toString().trim(),
+        capacityOccupancy: (capacityOccupancy || '').toString().trim(),
+        typicalPeopleServed: (typicalPeopleServed || '').toString().trim(),
+        ageGroups: (ageGroups || '').trim(),
+        gradeAgeRange: (gradeAgeRange || '').trim(),
+        serviceArea: (serviceArea || '').trim(),
+        receivingArea: (receivingArea || '').trim(),
+        receivingTime: (receivingTime || '').trim(),
+        receivingCapacity: (receivingCapacity || '').trim(),
+        mealTimings: (mealTimings || '').trim(),
+        foodRequirements: (foodRequirements || '').trim(),
+        dietaryRestrictions: (dietaryRestrictions || '').trim(),
+        supportingAuthorization: (supportingAuthorization || '').trim(),
+        activityEventDetails: (activityEventDetails || '').trim(),
         phone: phone.trim(),
         address: {
           street: (street || '').trim(),
@@ -446,6 +794,9 @@ router.post('/register', async (req, res) => {
         donorType: newUser.donorType,
         recipientType: newUser.recipientType,
         emailVerified: newUser.emailVerified,
+        accountStatus: newUser.accountStatus,
+        phone: newUser.phone,
+        profile: newProfile,
       },
     });
   } catch (error) {
@@ -584,13 +935,14 @@ router.patch('/profile', requireAuth, async (req, res) => {
       role ||
       donorType ||
       donorCategory ||
+      recipientType ||
       email ||
       password ||
       passwordHash ||
       emailVerified !== undefined
     ) {
       return res.status(400).json({
-        message: 'Security violation: User role, donor category, and primary authentication credentials cannot be modified via profile update.',
+        message: 'Security violation: User role, donor category, recipient type, and primary authentication credentials cannot be modified via profile update.',
       });
     }
 
@@ -638,6 +990,38 @@ router.patch('/profile', requireAuth, async (req, res) => {
             profile.basicFoodSourceInfo = basicFoodSourceInfo.trim();
           }
         }
+
+        if (user.phone) {
+          profile.phone = user.phone;
+        }
+        await profile.save();
+      }
+    } else if (user.role === 'RECIPIENT') {
+      const profile = await RecipientProfile.findOne({ userId: user._id });
+      if (profile) {
+        if (address && typeof address === 'object') {
+          if (address.street !== undefined) profile.address.street = address.street.trim();
+          if (address.city !== undefined) profile.address.city = address.city.trim();
+          if (address.state !== undefined) profile.address.state = address.state.trim();
+          if (address.postalCode !== undefined) profile.address.postalCode = address.postalCode.trim();
+        }
+
+        if (req.body.authorizedPersonName) profile.authorizedPersonName = req.body.authorizedPersonName.trim();
+        if (req.body.authorizedPersonRole !== undefined) profile.authorizedPersonRole = req.body.authorizedPersonRole.trim();
+        if (req.body.registrationNumber !== undefined) profile.registrationNumber = req.body.registrationNumber.trim();
+        if (req.body.receivingTime !== undefined) profile.receivingTime = req.body.receivingTime.trim();
+        if (req.body.receivingArea !== undefined) profile.receivingArea = req.body.receivingArea.trim();
+        if (req.body.receivingCapacity !== undefined) profile.receivingCapacity = req.body.receivingCapacity.trim();
+        if (req.body.mealTimings !== undefined) profile.mealTimings = req.body.mealTimings.trim();
+        if (req.body.foodRequirements !== undefined) profile.foodRequirements = req.body.foodRequirements.trim();
+        if (req.body.dietaryRestrictions !== undefined) profile.dietaryRestrictions = req.body.dietaryRestrictions.trim();
+        if (req.body.serviceArea !== undefined) profile.serviceArea = req.body.serviceArea.trim();
+        if (req.body.beneficiaryCount !== undefined) profile.beneficiaryCount = req.body.beneficiaryCount.toString().trim();
+        if (req.body.childrenCount !== undefined) profile.childrenCount = req.body.childrenCount.toString().trim();
+        if (req.body.residentCount !== undefined) profile.residentCount = req.body.residentCount.toString().trim();
+        if (req.body.studentCount !== undefined) profile.studentCount = req.body.studentCount.toString().trim();
+        if (req.body.capacityOccupancy !== undefined) profile.capacityOccupancy = req.body.capacityOccupancy.toString().trim();
+        if (req.body.typicalPeopleServed !== undefined) profile.typicalPeopleServed = req.body.typicalPeopleServed.toString().trim();
 
         if (user.phone) {
           profile.phone = user.phone;

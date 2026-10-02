@@ -67,6 +67,14 @@ const UserSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    aadhaarVerified: {
+      type: Boolean,
+      default: false,
+    },
+    aadhaarVerificationReference: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,

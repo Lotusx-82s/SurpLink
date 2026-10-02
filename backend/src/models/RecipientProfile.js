@@ -7,6 +7,7 @@ const RecipientProfileSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
       unique: true,
+      immutable: true,
     },
     organizationName: {
       type: String,
@@ -30,29 +31,131 @@ const RecipientProfileSchema = new mongoose.Schema(
         'Other',
       ],
       required: true,
+      immutable: true,
+    },
+    customOrgType: {
+      type: String,
+      trim: true,
+      default: '',
     },
     registrationNumber: {
       type: String,
       trim: true,
+      default: '',
     },
-    contactPersonName: {
+    authorizedPersonName: {
       type: String,
       required: true,
       trim: true,
     },
-    contactPersonRole: {
+    authorizedPersonRole: {
       type: String,
       trim: true,
+      default: '',
     },
-    estimatedCapacity: {
-      type: Number,
-      default: 0,
+
+    // Beneficiary metrics & counts
+    beneficiaryCount: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    childrenCount: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    residentCount: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    studentCount: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    capacityOccupancy: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    typicalPeopleServed: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    ageGroups: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    gradeAgeRange: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    // Logistics & Operations
+    serviceArea: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    receivingArea: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    receivingTime: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    receivingCapacity: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    mealTimings: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    // Requirements & Restrictions
+    foodRequirements: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    dietaryRestrictions: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    supportingAuthorization: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    activityEventDetails: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    // Contact & Address
+    phone: {
+      type: String,
+      trim: true,
+      default: '',
     },
     address: {
-      street: String,
-      city: String,
-      state: String,
-      postalCode: String,
+      street: { type: String, trim: true, default: '' },
+      city: { type: String, trim: true, default: '' },
+      state: { type: String, trim: true, default: '' },
+      postalCode: { type: String, trim: true, default: '' },
     },
     location: {
       type: {
@@ -71,8 +174,20 @@ const RecipientProfileSchema = new mongoose.Schema(
       default: 'PENDING',
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
+
+// Virtual backward compatibility
+RecipientProfileSchema.virtual('contactPersonName').get(function () {
+  return this.authorizedPersonName;
+});
+RecipientProfileSchema.virtual('contactPersonRole').get(function () {
+  return this.authorizedPersonRole;
+});
 
 RecipientProfileSchema.index({ location: '2dsphere' });
 
