@@ -95,7 +95,7 @@ export default function AdminDashboard() {
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-[#1F2924] mb-3">Recent Surplus Food Listings</h2>
             {donations.length === 0 ? (
-              <EmptyState title="No surplus food listings in system." />
+              <EmptyState title="No surplus food available right now." description="No surplus food listings exist in the system." />
             ) : (
               <Table headers={['Food Name', 'Category', 'Quantity', 'Status', 'Date']}>
                 {donations.map((d) => (
@@ -111,6 +111,48 @@ export default function AdminDashboard() {
                     <td className="px-4 py-3 text-[#68736D]">
                       {new Date(d.createdAt).toLocaleDateString()}
                     </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+
+          {/* Claims Table */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-3">Food Claims</h2>
+            {claims.length === 0 ? (
+              <EmptyState title="No claims yet." description="No claims have been initiated by recipient organizations." />
+            ) : (
+              <Table headers={['Food Listing', 'Recipient', 'Representative', 'Status', 'Date']}>
+                {claims.map((c) => (
+                  <tr key={c._id} className="hover:bg-[#F7F5EF]/60">
+                    <td className="px-4 py-3 font-medium text-[#1F2924]">{c.donationId?.foodName || 'Listing'}</td>
+                    <td className="px-4 py-3 text-[#68736D]">{c.recipientId?.email || 'Recipient'}</td>
+                    <td className="px-4 py-3 text-[#1F2924]">{c.representative?.fullName || 'N/A'}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant={c.status === 'COLLECTED' ? 'success' : 'warning'}>{c.status}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-[#68736D]">{new Date(c.createdAt).toLocaleDateString()}</td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
+
+          {/* Collections Table */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-3">Completed Collections</h2>
+            {collections.length === 0 ? (
+              <EmptyState title="No completed collections yet." description="No collections have been finalized through QR verification." />
+            ) : (
+              <Table headers={['Food Listing', 'Donor', 'Recipient', 'Quantity Collected', 'Completed At']}>
+                {collections.map((col) => (
+                  <tr key={col._id} className="hover:bg-[#F7F5EF]/60">
+                    <td className="px-4 py-3 font-medium text-[#1F2924]">{col.donationId?.foodName || 'Listing'}</td>
+                    <td className="px-4 py-3 text-[#68736D]">{col.donorId?.email || 'Donor'}</td>
+                    <td className="px-4 py-3 text-[#68736D]">{col.recipientId?.email || 'Recipient'}</td>
+                    <td className="px-4 py-3 text-[#1F2924]">{col.quantityCollected} {col.unit}</td>
+                    <td className="px-4 py-3 text-[#68736D]">{new Date(col.collectedAt).toLocaleDateString()}</td>
                   </tr>
                 ))}
               </Table>

@@ -184,15 +184,20 @@ export default function MyDonations() {
 
       {loading ? (
         <LoadingState message="Loading your surplus food listings..." />
-      ) : filteredDonations.length === 0 ? (
+      ) : donations.length === 0 ? (
         <EmptyState
-          title="No surplus food listings match this filter."
+          title="You have not posted any donations yet."
           description="When you list surplus food from your kitchen or event, it will appear here."
           action={
             <Link to="/donor/add-food">
               <Button variant="primary">Create Food Listing</Button>
             </Link>
           }
+        />
+      ) : filteredDonations.length === 0 ? (
+        <EmptyState
+          title="No surplus food listings match this filter."
+          description="Try switching tabs or adjusting your status filters."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

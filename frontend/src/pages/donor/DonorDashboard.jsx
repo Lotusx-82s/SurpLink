@@ -145,8 +145,8 @@ export default function DonorDashboard() {
 
             {donations.length === 0 ? (
               <EmptyState
-                title="Your donation history is empty."
-                description="You haven't listed any surplus food yet. Share surplus food from your establishment or event."
+                title="You have not posted any donations yet."
+                description="Share surplus food from your establishment or event to connect with local care institutions."
                 action={
                   <Link to="/donor/add-food">
                     <Button variant="primary">List Surplus Food</Button>
@@ -179,6 +179,35 @@ export default function DonorDashboard() {
                       <p>Best Before: {new Date(item.bestBeforeDateTime).toLocaleString()}</p>
                       <p>Pickup: {new Date(item.pickupDateTime).toLocaleString()}</p>
                     </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Completed Collections Section */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-4">Completed Collections</h2>
+            {completedDonations.length === 0 ? (
+              <EmptyState
+                title="No completed collections yet."
+                description="When a recipient representative inspects and confirms collection via QR code, completed handovers will be recorded here."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {completedDonations.map((item) => (
+                  <Card key={item._id}>
+                    <div className="flex justify-between items-start mb-2">
+                      <h3 className="font-semibold text-[#1F2924]">{item.foodName}</h3>
+                      <Badge variant="neutral">Completed</Badge>
+                    </div>
+                    <p className="text-xs text-[#68736D] mb-2">{item.category}</p>
+                    <p className="text-sm text-[#1F2924] mb-2">
+                      <strong>Quantity:</strong> {item.quantity} {item.unit}
+                    </p>
+                    <p className="text-xs text-[#3E8E5B] font-semibold">
+                      ✓ Successfully Collected & Verified
+                    </p>
                   </Card>
                 ))}
               </div>

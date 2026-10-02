@@ -228,13 +228,23 @@ export default function RecipientDashboard() {
           {/* Pending Pickups / Claims */}
           <div className="mb-8">
             <h2 className="text-lg font-semibold text-[#1F2924] mb-4">Pending Collections</h2>
-            {pendingPickups.length === 0 ? (
+            {claims.length === 0 ? (
               <EmptyState
-                title="No claims pending pickup."
+                title="No claims yet."
                 description="Browse available surplus food listings from local donors to coordinate a collection."
                 action={
                   <Link to="/recipient/discover">
                     <Button variant="primary">Browse Available Food</Button>
+                  </Link>
+                }
+              />
+            ) : pendingPickups.length === 0 ? (
+              <EmptyState
+                title="No pending pickups."
+                description="All your claims have been collected or completed."
+                action={
+                  <Link to="/recipient/discover">
+                    <Button variant="primary">Discover More Food</Button>
                   </Link>
                 }
               />
@@ -258,6 +268,34 @@ export default function RecipientDashboard() {
                         {new Date(c.expectedPickupTime).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
                       </span>
                     </div>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Completed Collections Section */}
+          <div className="mb-8">
+            <h2 className="text-lg font-semibold text-[#1F2924] mb-4">Completed Collections</h2>
+            {collectedClaims.length === 0 ? (
+              <EmptyState
+                title="No completed collections yet."
+                description="When your designated representative verifies checklist items and confirms collection via QR code, records will be archived here."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {collectedClaims.map((c) => (
+                  <Card key={c._id}>
+                    <div className="flex justify-between items-start mb-2">
+                      <h3 className="font-semibold text-[#1F2924]">{c.donationId?.foodName || 'Food Item'}</h3>
+                      <Badge variant="success">Collected</Badge>
+                    </div>
+                    <p className="text-sm text-[#1F2924] mb-1">
+                      Representative: <span className="font-semibold">{c.representative?.fullName}</span>
+                    </p>
+                    <p className="text-xs text-[#3E8E5B] font-semibold mt-2">
+                      ✓ Handover Completed & Verified
+                    </p>
                   </Card>
                 ))}
               </div>

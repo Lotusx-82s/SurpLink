@@ -8,6 +8,8 @@ import HowItWorks from "./pages/HowItWorks";
 import Contact from "./pages/Contact";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import DiscoverRecipients from "./pages/DiscoverRecipients";
+import Analytics from "./pages/Analytics";
 import DonorDashboard from "./pages/donor/DonorDashboard";
 import AddFood from "./pages/donor/AddFood";
 import MyDonations from "./pages/donor/MyDonations";
@@ -33,6 +35,9 @@ export default function App() {
             <Route path="/contact" element={<Contact />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/recipients" element={<DiscoverRecipients />} />
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="/leaderboard" element={<Analytics />} />
 
             {/* Donor routes - Protected (DONOR only) */}
             <Route
@@ -56,6 +61,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={["DONOR"]}>
                   <MyDonations />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/donor/recipients"
+              element={
+                <ProtectedRoute allowedRoles={["DONOR"]}>
+                  <DiscoverRecipients />
                 </ProtectedRoute>
               }
             />
@@ -100,6 +113,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={["ADMIN"]}>
                   <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/analytics"
+              element={
+                <ProtectedRoute allowedRoles={["ADMIN"]}>
+                  <Analytics />
                 </ProtectedRoute>
               }
             />
