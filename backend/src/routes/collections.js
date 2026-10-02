@@ -189,8 +189,18 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
         queryOpt
       );
 
-      // Transition Claim to COLLECTED
-      await Claim.findByIdAndUpdate(claim._id, { status: 'COLLECTED' }, queryOpt);
+      // Transition Claim to COLLECTED and mark QR code as permanently USED
+      await Claim.findByIdAndUpdate(
+        claim._id,
+        {
+          status: 'COLLECTED',
+          qrStatus: 'USED',
+          qrUsedAt: now,
+          qrUsedBy: req.user._id,
+          qrVerificationReference: token,
+        },
+        queryOpt
+      );
 
       // If volunteer collection, update VolunteerRequest and VolunteerProfile
       if (claim.volunteerRequestId) {

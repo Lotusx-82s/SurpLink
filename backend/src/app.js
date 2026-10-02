@@ -19,6 +19,7 @@ const recipientsRouter = require('./routes/recipients');
 const leaderboardRouter = require('./routes/leaderboard');
 const volunteerRequestsRouter = require('./routes/volunteerRequests');
 const volunteerRouter = require('./routes/volunteer');
+const qrRouter = require('./routes/qr');
 
 const app = express();
 
@@ -72,6 +73,7 @@ app.use('/api/recipients', recipientsRouter);
 app.use('/api/leaderboard', leaderboardRouter);
 app.use('/api/volunteer-requests', volunteerRequestsRouter);
 app.use('/api/volunteer', volunteerRouter);
+app.use('/api/qr', qrRouter);
 
 // Global error handler
 app.use((err, req, res, next) => {

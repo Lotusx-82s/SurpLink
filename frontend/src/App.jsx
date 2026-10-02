@@ -23,6 +23,7 @@ import VolunteerDashboard from "./pages/volunteer/VolunteerDashboard";
 import VolunteerAssignment from "./pages/volunteer/VolunteerAssignment";
 import VolunteerHistory from "./pages/volunteer/VolunteerHistory";
 import VolunteerProfile from "./pages/volunteer/VolunteerProfile";
+import QRVerification from "./pages/QRVerification";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
@@ -174,6 +175,10 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+
+            {/* QR Collection Authentication & Review Flow */}
+            <Route path="/qr/verify" element={<QRVerification />} />
+            <Route path="/qr/verify/:token" element={<QRVerification />} />
 
             <Route path="*" element={<NotFound />} />
           </Routes>

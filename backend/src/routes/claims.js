@@ -133,13 +133,15 @@ router.get('/my', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    // Attach QR code image data URL for active claims
+    // Attach QR code image data URL and verification URL for active claims
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     const claimsWithQR = await Promise.all(
       claims.map(async (c) => {
         let qrCodeDataUrl = null;
+        const qrVerificationUrl = `${frontendUrl}/qr/verify?token=${encodeURIComponent(c.qrSecurityToken)}`;
         if (c.qrSecurityToken && c.status !== 'CANCELLED') {
           try {
-            qrCodeDataUrl = await QRCode.toDataURL(c.qrSecurityToken, {
+            qrCodeDataUrl = await QRCode.toDataURL(qrVerificationUrl, {
               width: 250,
               margin: 1.5,
               color: { dark: '#047857', light: '#FFFFFF' },
@@ -150,6 +152,7 @@ router.get('/my', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
         }
         return {
           ...c,
+          qrVerificationUrl,
           qrCodeDataUrl,
         };
       })
@@ -187,9 +190,11 @@ router.get('/:id', requireAuth, async (req, res) => {
     const checklist = await Checklist.findOne({ claimId: claim._id });
 
     let qrCodeDataUrl = null;
-    if (claim.qrSecurityToken) {
+    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const qrVerificationUrl = `${frontendUrl}/qr/verify?token=${encodeURIComponent(claim.qrSecurityToken)}`;
+    if (claim.qrSecurityToken && claim.status !== 'CANCELLED') {
       try {
-        qrCodeDataUrl = await QRCode.toDataURL(claim.qrSecurityToken, {
+        qrCodeDataUrl = await QRCode.toDataURL(qrVerificationUrl, {
           width: 300,
           margin: 2,
           color: { dark: '#047857', light: '#FFFFFF' },
@@ -200,7 +205,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     }
 
     return res.status(200).json({
-      claim: { ...claim, qrCodeDataUrl },
+      claim: { ...claim, qrCodeDataUrl, qrVerificationUrl },
       checklist,
     });
   } catch (error) {

@@ -381,15 +381,23 @@ export default function VolunteerAssignment() {
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-2 flex flex-col sm:flex-row gap-2">
               <Button
                 type="submit"
                 variant="primary"
                 disabled={verifying || !qrTokenInput}
-                className="w-full"
+                className="flex-1"
               >
-                {verifying ? 'Verifying Collection...' : 'Confirm & Complete Collection (QR Verification)'}
+                {verifying ? 'Verifying Collection...' : 'Confirm Collection'}
               </Button>
+              {qrTokenInput && (
+                <Link
+                  to={`/qr/verify?token=${encodeURIComponent(qrTokenInput.trim())}`}
+                  className="px-4 py-2 bg-emerald-100 hover:bg-emerald-200 text-[#047857] text-xs font-bold rounded-md flex items-center justify-center gap-1 transition"
+                >
+                  Inspect Full QR Verification Screen →
+                </Link>
+              )}
             </div>
           </form>
         </Card>

@@ -70,6 +70,25 @@ const ClaimSchema = new mongoose.Schema(
       unique: true,
       index: true,
     },
+    qrStatus: {
+      type: String,
+      enum: ['ACTIVE', 'USED', 'EXPIRED', 'CANCELLED'],
+      default: 'ACTIVE',
+      index: true,
+    },
+    qrUsedAt: {
+      type: Date,
+      default: null,
+    },
+    qrUsedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    qrVerificationReference: {
+      type: String,
+      default: null,
+    },
     notes: {
       type: String,
       trim: true,

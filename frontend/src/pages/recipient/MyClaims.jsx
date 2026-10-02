@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useContext } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { AuthContext } from '../../context/AuthContext';
 import Card from '../../components/Card';
@@ -337,6 +338,15 @@ export default function MyClaims() {
                       <code className="text-[11px] font-mono font-bold text-gray-800 break-all select-all">
                         {c.qrSecurityToken}
                       </code>
+                    </div>
+
+                    <div className="mt-2.5">
+                      <Link
+                        to={`/qr/verify?token=${encodeURIComponent(c.qrSecurityToken)}`}
+                        className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold rounded-lg shadow-sm transition"
+                      >
+                        <span>🔍</span> Open QR Verification Screen
+                      </Link>
                     </div>
                   </div>
                 )}
