@@ -86,6 +86,35 @@ UserSchema.virtual('isEmailVerified').get(function () {
   return this.emailVerified;
 });
 
+// Relationships: User -> Profiles
+UserSchema.virtual('donorProfile', {
+  ref: 'DonorProfile',
+  localField: '_id',
+  foreignField: 'userId',
+  justOne: true,
+});
+
+UserSchema.virtual('recipientProfile', {
+  ref: 'RecipientProfile',
+  localField: '_id',
+  foreignField: 'userId',
+  justOne: true,
+});
+
+UserSchema.virtual('volunteerProfile', {
+  ref: 'VolunteerProfile',
+  localField: '_id',
+  foreignField: 'userId',
+  justOne: true,
+});
+
+// Indexes for query optimization
+UserSchema.index({ role: 1, createdAt: -1 });
+UserSchema.index({ role: 1, accountStatus: 1 });
+UserSchema.index({ donorType: 1 }, { sparse: true });
+UserSchema.index({ recipientType: 1 }, { sparse: true });
+UserSchema.index({ createdAt: -1 });
+
 UserSchema.set('toJSON', {
   virtuals: true,
   transform: (doc, ret) => {

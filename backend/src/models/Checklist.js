@@ -34,7 +34,28 @@ const ChecklistSchema = new mongoose.Schema(
       default: false,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
+
+// Relationships: Checklist -> Donation / Claim
+ChecklistSchema.virtual('donation', {
+  ref: 'Donation',
+  localField: 'donationId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+ChecklistSchema.virtual('claim', {
+  ref: 'Claim',
+  localField: 'claimId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+ChecklistSchema.index({ claimId: 1 });
 
 module.exports = mongoose.model('Checklist', ChecklistSchema);

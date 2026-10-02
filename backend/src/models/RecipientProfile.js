@@ -199,7 +199,18 @@ RecipientProfileSchema.virtual('contactPersonRole').get(function () {
   return this.authorizedPersonRole;
 });
 
+// Relationship: RecipientProfile -> User
+RecipientProfileSchema.virtual('user', {
+  ref: 'User',
+  localField: 'userId',
+  foreignField: '_id',
+  justOne: true,
+});
+
 RecipientProfileSchema.index({ location: '2dsphere' });
 RecipientProfileSchema.index({ recipientType: 1 });
+RecipientProfileSchema.index({ verificationStatus: 1 });
+RecipientProfileSchema.index({ createdAt: -1 });
+RecipientProfileSchema.index({ 'address.city': 1 });
 
 module.exports = mongoose.model('RecipientProfile', RecipientProfileSchema);

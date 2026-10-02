@@ -60,6 +60,7 @@ const CollectionRecordSchema = new mongoose.Schema(
     quantityCollected: {
       type: Number,
       required: true,
+      min: [0.1, 'Quantity collected must be greater than 0'],
     },
     unit: {
       type: String,
@@ -68,6 +69,7 @@ const CollectionRecordSchema = new mongoose.Schema(
     beneficiariesServedEstimate: {
       type: Number,
       default: 0,
+      min: [0, 'Beneficiaries served estimate cannot be negative'],
     },
     collectionMode: {
       type: String,
@@ -108,10 +110,41 @@ CollectionRecordSchema.virtual('checklistVerified').get(function () {
   return this.checklistAcknowledgement?.verified !== false;
 });
 
+// Relationships: CollectionRecord -> Donation / Claim / Users
+CollectionRecordSchema.virtual('donation', {
+  ref: 'Donation',
+  localField: 'donationId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+CollectionRecordSchema.virtual('claim', {
+  ref: 'Claim',
+  localField: 'claimId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+CollectionRecordSchema.virtual('donor', {
+  ref: 'User',
+  localField: 'donorId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+CollectionRecordSchema.virtual('recipient', {
+  ref: 'User',
+  localField: 'recipientId',
+  foreignField: '_id',
+  justOne: true,
+});
+
 // Performance indexes for aggregation pipelines
 CollectionRecordSchema.index({ collectedAt: -1 });
 CollectionRecordSchema.index({ collectedAt: 1, quantityCollected: 1 });
 CollectionRecordSchema.index({ recipientId: 1, collectedAt: -1 });
 CollectionRecordSchema.index({ donorId: 1, collectedAt: -1 });
+CollectionRecordSchema.index({ volunteerId: 1, collectedAt: -1 }, { sparse: true });
+CollectionRecordSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('CollectionRecord', CollectionRecordSchema);

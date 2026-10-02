@@ -144,11 +144,26 @@ const DonorProfileSchema = new mongoose.Schema(
       },
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
+
+// Relationship: DonorProfile -> User
+DonorProfileSchema.virtual('user', {
+  ref: 'User',
+  localField: 'userId',
+  foreignField: '_id',
+  justOne: true,
+});
 
 DonorProfileSchema.index({ location: '2dsphere' });
 DonorProfileSchema.index({ donorCategory: 1 });
 DonorProfileSchema.index({ organizationType: 1 });
+DonorProfileSchema.index({ verificationStatus: 1 });
+DonorProfileSchema.index({ createdAt: -1 });
+DonorProfileSchema.index({ 'address.city': 1 });
 
 module.exports = mongoose.model('DonorProfile', DonorProfileSchema);

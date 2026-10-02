@@ -28,19 +28,34 @@ const LeaderboardSchema = new mongoose.Schema(
     completedTransactionsCount: {
       type: Number,
       default: 0,
+      min: [0, 'Completed transactions count cannot be negative'],
     },
     totalQuantityUnits: {
       type: Number,
       default: 0,
+      min: [0, 'Total quantity units cannot be negative'],
     },
     rank: {
       type: Number,
       default: 0,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
 
+// Relationship: Leaderboard -> User
+LeaderboardSchema.virtual('user', {
+  ref: 'User',
+  localField: 'userId',
+  foreignField: '_id',
+  justOne: true,
+});
+
 LeaderboardSchema.index({ role: 1, period: 1, periodKey: 1, completedTransactionsCount: -1 });
+LeaderboardSchema.index({ userId: 1, role: 1, period: 1, periodKey: 1 }, { unique: true });
 
 module.exports = mongoose.model('Leaderboard', LeaderboardSchema);

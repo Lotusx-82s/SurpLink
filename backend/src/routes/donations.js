@@ -398,7 +398,8 @@ router.get('/available', optionalAuth, async (req, res) => {
 
     const donations = await Donation.find(query)
       .populate('donorId', 'name email phone donorType')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     // Lookup donor profiles in batch
     const donorUserIds = donations.map((d) => d.donorId?._id).filter(Boolean);
@@ -1061,24 +1062,29 @@ router.delete('/:id', requireAuth, requireRole('DONOR'), async (req, res) => {
       });
     }
 
-    // If AVAILABLE or EXPIRED or CANCELLED, delete the document
+    // Safe cancellation / soft status mechanism: Preserve historical record for audit/analytics and prevent broken references
     const imagePublicIdToDelete = donation.foodImagePublicId;
-    await Donation.findByIdAndDelete(donation._id);
+    donation.status = 'CANCELLED';
+    await donation.save();
 
     // Clean up associated Cloudinary image asset
     if (imagePublicIdToDelete) {
       deleteFoodImage(imagePublicIdToDelete).catch((delErr) => {
-        console.warn('Failed to clean up Cloudinary asset on donation deletion:', delErr?.message);
+        console.warn('Failed to clean up Cloudinary asset on donation cancellation:', delErr?.message);
       });
+      donation.foodImageUrl = null;
+      donation.foodImagePublicId = null;
+      await donation.save();
     }
 
     return res.status(200).json({
       success: true,
-      message: 'Surplus food listing removed successfully.',
+      message: 'Surplus food listing cancelled successfully.',
+      donation,
     });
   } catch (error) {
     console.error('Error deleting donation:', error);
-    return res.status(500).json({ message: 'Failed to delete donation: ' + error.message });
+    return res.status(500).json({ message: 'Failed to cancel donation: ' + error.message });
   }
 });
 

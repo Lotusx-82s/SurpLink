@@ -100,8 +100,57 @@ ClaimSchema.virtual('claimStatus')
     this.status = val;
   });
 
+// Relationships: Claim -> Donation / Users / Checklist / Collection
+ClaimSchema.virtual('donation', {
+  ref: 'Donation',
+  localField: 'donationId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+ClaimSchema.virtual('recipient', {
+  ref: 'User',
+  localField: 'recipientId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+ClaimSchema.virtual('donor', {
+  ref: 'User',
+  localField: 'donorId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+ClaimSchema.virtual('checklist', {
+  ref: 'Checklist',
+  localField: '_id',
+  foreignField: 'claimId',
+  justOne: true,
+});
+
+ClaimSchema.virtual('collectionRecord', {
+  ref: 'CollectionRecord',
+  localField: '_id',
+  foreignField: 'claimId',
+  justOne: true,
+});
+
+// Partial unique index preventing duplicate active claims on the same donation
+ClaimSchema.index(
+  { donationId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: { $in: ['CLAIMED', 'PICKUP_PENDING', 'COLLECTED'] } },
+  }
+);
+
+ClaimSchema.index({ recipientId: 1, status: 1, claimedAt: -1 });
+ClaimSchema.index({ donorId: 1, status: 1, claimedAt: -1 });
+ClaimSchema.index({ volunteerId: 1, status: 1 }, { sparse: true });
 ClaimSchema.index({ donationId: 1, recipientId: 1 });
 ClaimSchema.index({ claimedAt: -1 });
 ClaimSchema.index({ status: 1, claimedAt: -1 });
+ClaimSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Claim', ClaimSchema);

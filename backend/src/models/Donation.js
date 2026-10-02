@@ -186,14 +186,81 @@ const DonationSchema = new mongoose.Schema(
       default: null,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
+  }
 );
 
+// Schema validation: prevent invalid dates
+DonationSchema.pre('validate', function (next) {
+  if (this.preparationDateTime && this.bestBeforeDateTime) {
+    if (new Date(this.bestBeforeDateTime) <= new Date(this.preparationDateTime)) {
+      this.invalidate('bestBeforeDateTime', 'Best-before date must be later than preparation date');
+    }
+  }
+  if (this.availableUntilDateTime && this.bestBeforeDateTime) {
+    if (new Date(this.availableUntilDateTime) > new Date(this.bestBeforeDateTime)) {
+      this.invalidate('availableUntilDateTime', 'Available until date cannot exceed best-before date');
+    }
+  }
+  next();
+});
+
+// Relationships: Donation -> User / Profiles / Claim / Collection
+DonationSchema.virtual('donor', {
+  ref: 'User',
+  localField: 'donorId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+DonationSchema.virtual('donorProfile', {
+  ref: 'DonorProfile',
+  localField: 'donorId',
+  foreignField: 'userId',
+  justOne: true,
+});
+
+DonationSchema.virtual('claimedByUser', {
+  ref: 'User',
+  localField: 'claimedBy',
+  foreignField: '_id',
+  justOne: true,
+});
+
+DonationSchema.virtual('claim', {
+  ref: 'Claim',
+  localField: '_id',
+  foreignField: 'donationId',
+  justOne: true,
+});
+
+DonationSchema.virtual('checklist', {
+  ref: 'Checklist',
+  localField: '_id',
+  foreignField: 'donationId',
+  justOne: true,
+});
+
+DonationSchema.virtual('collectionRecord', {
+  ref: 'CollectionRecord',
+  localField: '_id',
+  foreignField: 'donationId',
+  justOne: true,
+});
+
+// Query and geospatial optimization indexes
 DonationSchema.index({ location: '2dsphere' });
 DonationSchema.index({ status: 1, bestBeforeDateTime: 1 });
+DonationSchema.index({ status: 1, availableUntilDateTime: 1 });
+DonationSchema.index({ status: 1, bestBeforeDateTime: 1, availableUntilDateTime: 1 });
 DonationSchema.index({ donorId: 1, status: 1 });
+DonationSchema.index({ claimedBy: 1 }, { sparse: true });
 DonationSchema.index({ createdAt: -1 });
 DonationSchema.index({ status: 1, createdAt: -1 });
 DonationSchema.index({ category: 1 });
+DonationSchema.index({ 'pickupAddress.city': 1, status: 1 });
 
 module.exports = mongoose.model('Donation', DonationSchema);

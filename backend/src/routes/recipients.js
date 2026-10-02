@@ -65,7 +65,8 @@ router.get('/', async (req, res) => {
 
     const recipients = await RecipientProfile.find(query)
       .populate('userId', 'email createdAt isEmailVerified')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     const enriched = recipients.map((r) => {
       const item = r.toObject ? r.toObject() : r;

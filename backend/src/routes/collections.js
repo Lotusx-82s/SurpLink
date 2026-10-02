@@ -9,6 +9,7 @@ const VolunteerProfile = require('../models/VolunteerProfile');
 const Notification = require('../models/Notification');
 const notificationService = require('../services/notificationService');
 const { requireAuth } = require('../middleware/auth');
+const { withTransaction } = require('../utils/transaction');
 
 // POST /api/collections/verify-checklist
 // Representative reviews donor checklist and records on-site verification
@@ -126,55 +127,107 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
     const itemsChecked = checklist?.items?.filter((i) => i.verifiedByRepresentative).length || 0;
     const totalItems = checklist?.items?.length || 0;
 
-    // 7. Atomic creation of CollectionRecord
-    const collectionRecord = await CollectionRecord.create({
-      donationId: claim.donationId._id,
-      claimId: claim._id,
-      donorId: claim.donorId._id,
-      recipientId: claim.recipientId._id,
-      collectionMode: claim.collectionMode || 'RECIPIENT_REPRESENTATIVE',
-      volunteerId: claim.volunteerId || null,
-      volunteerRequestId: claim.volunteerRequestId || null,
-      verificationReference: token,
-      qrSecurityToken: token,
-      collectedAt: now,
-      representative: {
-        representativeName: claim.representative?.fullName || 'Recipient Representative',
-        representativeContact: claim.representative?.contactNumber || '',
-        vehicleNumber: claim.representative?.vehicleNumber || '',
-      },
-      checklistAcknowledgement: {
-        verified: true,
-        verifiedAt: now,
-        verifiedBy: claim.representative?.fullName || 'Recipient Representative',
-        itemsCheckedCount: itemsChecked,
-        totalItemsCount: totalItems,
-        notes: notes?.trim() || '',
-      },
-      quantityCollected: claim.donationId.quantity,
-      unit: claim.donationId.unit,
-      beneficiariesServedEstimate: parseInt(beneficiariesServedEstimate, 10) || claim.donationId.quantity,
+    // 7. Atomic transaction executing all related record transitions consistently
+    const targetDonationStatus = finalizeComplete ? 'COMPLETED' : 'COLLECTED';
+
+    const collectionRecord = await withTransaction(async (session) => {
+      const queryOpt = session ? { session } : {};
+
+      // In-transaction duplicate prevention
+      const existingInTx = await CollectionRecord.findOne(
+        {
+          $or: [
+            { claimId: claim._id },
+            { qrSecurityToken: token },
+            { verificationReference: token },
+          ],
+        },
+        null,
+        queryOpt
+      );
+
+      if (existingInTx) {
+        const error = new Error('This collection has already been confirmed.');
+        error.status = 400;
+        error.alreadyCollected = true;
+        error.collectionRecord = existingInTx;
+        throw error;
+      }
+
+      // Create CollectionRecord
+      const [record] = await CollectionRecord.create(
+        [
+          {
+            donationId: claim.donationId._id,
+            claimId: claim._id,
+            donorId: claim.donorId._id,
+            recipientId: claim.recipientId._id,
+            collectionMode: claim.collectionMode || 'RECIPIENT_REPRESENTATIVE',
+            volunteerId: claim.volunteerId || null,
+            volunteerRequestId: claim.volunteerRequestId || null,
+            verificationReference: token,
+            qrSecurityToken: token,
+            collectedAt: now,
+            representative: {
+              representativeName: claim.representative?.fullName || 'Recipient Representative',
+              representativeContact: claim.representative?.contactNumber || '',
+              vehicleNumber: claim.representative?.vehicleNumber || '',
+            },
+            checklistAcknowledgement: {
+              verified: true,
+              verifiedAt: now,
+              verifiedBy: claim.representative?.fullName || 'Recipient Representative',
+              itemsCheckedCount: itemsChecked,
+              totalItemsCount: totalItems,
+              notes: notes?.trim() || '',
+            },
+            quantityCollected: claim.donationId.quantity,
+            unit: claim.donationId.unit,
+            beneficiariesServedEstimate: parseInt(beneficiariesServedEstimate, 10) || claim.donationId.quantity,
+          },
+        ],
+        queryOpt
+      );
+
+      // Transition Claim to COLLECTED
+      await Claim.findByIdAndUpdate(claim._id, { status: 'COLLECTED' }, queryOpt);
+
+      // If volunteer collection, update VolunteerRequest and VolunteerProfile
+      if (claim.volunteerRequestId) {
+        await VolunteerRequest.findByIdAndUpdate(
+          claim.volunteerRequestId,
+          {
+            status: 'COLLECTED',
+            completedAt: now,
+          },
+          queryOpt
+        );
+      }
+      if (claim.volunteerId) {
+        await VolunteerProfile.findOneAndUpdate(
+          { userId: claim.volunteerId },
+          {
+            $inc: { completedAssignments: 1 },
+            $set: { status: 'AVAILABLE', activeAssignmentId: null },
+          },
+          queryOpt
+        );
+      }
+
+      // Update Donation status
+      await Donation.findByIdAndUpdate(
+        claim.donationId._id,
+        {
+          status: targetDonationStatus,
+        },
+        queryOpt
+      );
+
+      return record;
     });
 
-    // 8. Backend-controlled state transitions
-    claim.status = 'COLLECTED';
-    await claim.save();
-
-    // If volunteer collection, update VolunteerRequest and VolunteerProfile
-    if (claim.volunteerRequestId) {
-      await VolunteerRequest.findByIdAndUpdate(claim.volunteerRequestId, {
-        status: 'COLLECTED',
-        completedAt: now,
-      });
-    }
+    // Notify volunteer if assigned
     if (claim.volunteerId) {
-      await VolunteerProfile.findOneAndUpdate(
-        { userId: claim.volunteerId },
-        {
-          $inc: { completedAssignments: 1 },
-          $set: { status: 'AVAILABLE', activeAssignmentId: null },
-        }
-      );
       notificationService.notifyVolunteerCollectionCompleted(
         claim.volunteerId,
         claim.donationId,
@@ -183,12 +236,6 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
         console.error('Failed to dispatch volunteer collection completed notification:', err.message);
       });
     }
-
-    // If finalizeComplete requested or default collection lifecycle
-    const targetDonationStatus = finalizeComplete ? 'COMPLETED' : 'COLLECTED';
-    await Donation.findByIdAndUpdate(claim.donationId._id, {
-      status: targetDonationStatus,
-    });
 
     // 9. Dual Real Notifications for Collection Completion
     notificationService.notifyCollectionConfirmed(
@@ -208,7 +255,14 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
     });
   } catch (error) {
     console.error('Error confirming QR collection:', error);
-    return res.status(500).json({ message: 'Collection verification failed: ' + error.message });
+    if (error.alreadyCollected) {
+      return res.status(400).json({
+        message: error.message,
+        alreadyCollected: true,
+        collectionRecord: error.collectionRecord,
+      });
+    }
+    return res.status(error.status || 500).json({ message: 'Collection verification failed: ' + error.message });
   }
 });
 

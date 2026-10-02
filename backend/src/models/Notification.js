@@ -73,10 +73,21 @@ const NotificationSchema = new mongoose.Schema(
   },
   {
     timestamps: true, // creates createdAt and updatedAt automatically
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
   }
 );
 
-// Compound index for fast queries of a user's notifications sorted by date and filtered by read state
+// Relationship: Notification -> User
+NotificationSchema.virtual('user', {
+  ref: 'User',
+  localField: 'userId',
+  foreignField: '_id',
+  justOne: true,
+});
+
+// Indexes for notification queries
 NotificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
+NotificationSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Notification', NotificationSchema);

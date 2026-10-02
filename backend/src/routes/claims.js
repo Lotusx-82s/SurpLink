@@ -10,6 +10,7 @@ const RecipientProfile = require('../models/RecipientProfile');
 const notificationService = require('../services/notificationService');
 const { requireAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
+const { withTransaction } = require('../utils/transaction');
 
 // POST /api/claims (Recipient claims food atomically)
 router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
@@ -24,62 +25,79 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
 
     const now = new Date();
 
-    // Atomic race-safe status transition preventing double claims
-    const donation = await Donation.findOneAndUpdate(
-      {
-        _id: donationId,
-        status: 'AVAILABLE',
-        bestBeforeDateTime: { $gt: now },
-        availableUntilDateTime: { $gt: now },
-      },
-      {
-        status: 'CLAIMED',
-        claimedBy: req.user._id,
-        claimedAt: now,
-      },
-      { new: true }
-    );
-
-    if (!donation) {
-      return res.status(409).json({
-        message: 'This food listing is no longer available or was claimed by another organization.',
-      });
-    }
-
     // Generate unique cryptographically secure QR security token
     const qrSecurityToken = crypto.randomBytes(24).toString('hex');
 
-    const scheduledTime = expectedPickupTime ? new Date(expectedPickupTime) : donation.pickupDateTime;
+    // Atomic transaction executing donation claiming, claim creation, and checklist initialization
+    const { donation, claim } = await withTransaction(async (session) => {
+      const queryOpt = session ? { session } : {};
 
-    const claim = await Claim.create({
-      donationId: donation._id,
-      recipientId: req.user._id,
-      donorId: donation.donorId,
-      status: 'CLAIMED',
-      representative: {
-        fullName: representative.fullName.trim(),
-        contactNumber: representative.contactNumber.trim(),
-        governmentIdType: representative.governmentIdType?.trim() || '',
-        governmentIdNumber: representative.governmentIdNumber?.trim() || '',
-        vehicleNumber: representative.vehicleNumber?.trim() || '',
-      },
-      expectedPickupTime: scheduledTime,
-      scheduledPickupTime: scheduledTime,
-      qrSecurityToken,
-      notes: notes?.trim() || '',
-    });
+      // Atomic race-safe status transition preventing double claims
+      const updatedDonation = await Donation.findOneAndUpdate(
+        {
+          _id: donationId,
+          status: 'AVAILABLE',
+          bestBeforeDateTime: { $gt: now },
+          availableUntilDateTime: { $gt: now },
+        },
+        {
+          status: 'CLAIMED',
+          claimedBy: req.user._id,
+          claimedAt: now,
+        },
+        { new: true, ...queryOpt }
+      );
 
-    // Initialize Checklist copying donor's handling affirmations for on-site inspection
-    const checklistItems = (donation.donorChecklist || []).map((ch) => ({
-      item: ch.item,
-      isMandatory: ch.isMandatory !== false,
-      verifiedByRepresentative: false,
-    }));
+      if (!updatedDonation) {
+        const error = new Error('This food listing is no longer available or was claimed by another organization.');
+        error.status = 409;
+        throw error;
+      }
 
-    await Checklist.create({
-      donationId: donation._id,
-      claimId: claim._id,
-      items: checklistItems,
+      const scheduledTime = expectedPickupTime ? new Date(expectedPickupTime) : updatedDonation.pickupDateTime;
+
+      const [createdClaim] = await Claim.create(
+        [
+          {
+            donationId: updatedDonation._id,
+            recipientId: req.user._id,
+            donorId: updatedDonation.donorId,
+            status: 'CLAIMED',
+            representative: {
+              fullName: representative.fullName.trim(),
+              contactNumber: representative.contactNumber.trim(),
+              governmentIdType: representative.governmentIdType?.trim() || '',
+              governmentIdNumber: representative.governmentIdNumber?.trim() || '',
+              vehicleNumber: representative.vehicleNumber?.trim() || '',
+            },
+            expectedPickupTime: scheduledTime,
+            scheduledPickupTime: scheduledTime,
+            qrSecurityToken,
+            notes: notes?.trim() || '',
+          },
+        ],
+        queryOpt
+      );
+
+      // Initialize Checklist copying donor's handling affirmations for on-site inspection
+      const checklistItems = (updatedDonation.donorChecklist || []).map((ch) => ({
+        item: ch.item,
+        isMandatory: ch.isMandatory !== false,
+        verifiedByRepresentative: false,
+      }));
+
+      await Checklist.create(
+        [
+          {
+            donationId: updatedDonation._id,
+            claimId: createdClaim._id,
+            items: checklistItems,
+          },
+        ],
+        queryOpt
+      );
+
+      return { donation: updatedDonation, claim: createdClaim };
     });
 
     // Dispatch real event notifications to donor and recipient
@@ -100,7 +118,7 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
     });
   } catch (error) {
     console.error('Error claiming food:', error);
-    return res.status(500).json({ message: 'Claim failed: ' + error.message });
+    return res.status(error.status || 500).json({ message: error.message || 'Claim failed.' });
   }
 });
 
@@ -211,14 +229,22 @@ router.patch('/:id/cancel', requireAuth, async (req, res) => {
       return res.status(400).json({ message: 'Cannot cancel a collection that has already been confirmed.' });
     }
 
-    claim.status = 'CANCELLED';
-    await claim.save();
+    await withTransaction(async (session) => {
+      const queryOpt = session ? { session } : {};
 
-    // Revert donation to AVAILABLE
-    await Donation.findByIdAndUpdate(claim.donationId, {
-      status: 'AVAILABLE',
-      claimedBy: null,
-      claimedAt: null,
+      claim.status = 'CANCELLED';
+      await claim.save(queryOpt);
+
+      // Revert donation to AVAILABLE
+      await Donation.findByIdAndUpdate(
+        claim.donationId,
+        {
+          status: 'AVAILABLE',
+          claimedBy: null,
+          claimedAt: null,
+        },
+        queryOpt
+      );
     });
 
     // Notify parties
