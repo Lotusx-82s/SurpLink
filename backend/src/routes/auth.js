@@ -534,7 +534,7 @@ router.post('/aadhaar/verify-otp', optionalAuth, aadhaarVerifyLimiter, async (re
 // ==========================================
 router.post('/register', async (req, res) => {
   try {
-    const {
+    let {
       email,
       password,
       confirmPassword,
