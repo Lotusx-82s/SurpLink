@@ -12,6 +12,7 @@ export default function DiscoverFood() {
   const [donations, setDonations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedFoodType, setSelectedFoodType] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
   // Claim Modal State
@@ -29,6 +30,7 @@ export default function DiscoverFood() {
     setLoading(true);
     const params = {};
     if (selectedCategory) params.category = selectedCategory;
+    if (selectedFoodType) params.foodType = selectedFoodType;
     if (searchTerm) params.search = searchTerm;
 
     axios
@@ -40,7 +42,7 @@ export default function DiscoverFood() {
 
   useEffect(() => {
     fetchAvailableDonations();
-  }, [selectedCategory]);
+  }, [selectedCategory, selectedFoodType]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -101,7 +103,7 @@ export default function DiscoverFood() {
         <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2">
           <input
             type="text"
-            placeholder="Search food name..."
+            placeholder="Search food name or description..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full text-sm rounded-md border border-[#DDE3DD] px-3 py-2 text-[#1F2924] placeholder-[#8A968F] focus:ring-[#2F6B4F] focus:border-[#2F6B4F]"
@@ -110,18 +112,31 @@ export default function DiscoverFood() {
         </form>
 
         <select
+          value={selectedFoodType}
+          onChange={(e) => setSelectedFoodType(e.target.value)}
+          className="text-sm rounded-md border border-[#DDE3DD] px-3 py-2 bg-white text-[#1F2924] focus:ring-[#2F6B4F] focus:border-[#2F6B4F]"
+        >
+          <option value="">All Types (Veg / Non-veg)</option>
+          <option value="Veg">Vegetarian only</option>
+          <option value="Non-veg">Non-Vegetarian only</option>
+        </select>
+
+        <select
           value={selectedCategory}
           onChange={(e) => setSelectedCategory(e.target.value)}
           className="text-sm rounded-md border border-[#DDE3DD] px-3 py-2 bg-white text-[#1F2924] focus:ring-[#2F6B4F] focus:border-[#2F6B4F]"
         >
           <option value="">All Categories</option>
           <option value="Cooked Meals">Cooked Meals</option>
-          <option value="Raw Groceries">Raw Groceries</option>
+          <option value="Rice">Rice</option>
+          <option value="Roti/Bread">Roti / Bread</option>
+          <option value="Vegetables">Vegetables</option>
+          <option value="Fruits">Fruits</option>
+          <option value="Snacks">Snacks</option>
+          <option value="Bakery">Bakery</option>
           <option value="Packaged Food">Packaged Food</option>
-          <option value="Bakery Items">Bakery Items</option>
-          <option value="Fruits & Vegetables">Fruits & Vegetables</option>
-          <option value="Dairy">Dairy</option>
           <option value="Beverages">Beverages</option>
+          <option value="Other">Other</option>
         </select>
       </div>
 
@@ -135,31 +150,82 @@ export default function DiscoverFood() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {donations.map((item) => (
-            <Card key={item._id} className="flex flex-col justify-between">
+            <Card key={item._id} className="flex flex-col justify-between overflow-hidden">
               <div>
+                {/* Photo thumbnail */}
+                {item.foodImageUrl && (
+                  <div className="-mx-6 -mt-6 mb-4 h-40 bg-[#F4F8F5] overflow-hidden relative border-b border-[#DDE3DD]">
+                    <img
+                      src={item.foodImageUrl}
+                      alt={item.foodName}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute top-2 left-2">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold shadow-sm ${
+                          item.foodType === 'Veg'
+                            ? 'bg-white text-[#2F6B4F] border border-[#7FAF78]'
+                            : 'bg-white text-[#C94C4C] border border-[#F5C2C2]'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            item.foodType === 'Veg' ? 'bg-[#2F6B4F]' : 'bg-[#C94C4C]'
+                          }`}
+                        />
+                        {item.foodType || 'Veg'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex justify-between items-start mb-2">
-                  <h3 className="font-semibold text-[#1F2924]">{item.foodName}</h3>
+                  <div>
+                    {!item.foodImageUrl && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold mb-1.5 ${
+                          item.foodType === 'Veg'
+                            ? 'bg-[#EAF2EC] text-[#2F6B4F] border border-[#7FAF78]'
+                            : 'bg-[#FDF0F0] text-[#C94C4C] border border-[#F5C2C2]'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            item.foodType === 'Veg' ? 'bg-[#2F6B4F]' : 'bg-[#C94C4C]'
+                          }`}
+                        />
+                        {item.foodType || 'Veg'}
+                      </span>
+                    )}
+                    <h3 className="font-bold text-base text-[#1F2924] leading-snug">{item.foodName}</h3>
+                  </div>
                   <Badge variant="success">Available</Badge>
                 </div>
-                <p className="text-xs text-[#68736D] mb-3">{item.category}</p>
 
-                <div className="text-sm text-[#1F2924] space-y-1 mb-4">
-                  <p>
-                    <span className="font-medium text-[#68736D]">Quantity:</span> {item.quantity} {item.unit}
+                <p className="text-xs text-[#68736D] mb-3">
+                  {item.category} {item.customCategory ? `(${item.customCategory})` : ''}
+                </p>
+
+                <div className="text-xs text-[#1F2924] space-y-1.5 mb-4 bg-[#F8FAF9] p-2.5 rounded border border-[#EBEFEB]">
+                  <p className="flex justify-between">
+                    <span className="text-[#68736D]">Quantity:</span>
+                    <strong>{item.quantity} {item.unit}</strong>
                   </p>
-                  <p>
-                    <span className="font-medium text-[#68736D]">Best before:</span>{' '}
-                    {new Date(item.bestBeforeDateTime).toLocaleDateString()}{' '}
-                    {new Date(item.bestBeforeDateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  <p className="flex justify-between">
+                    <span className="text-[#68736D]">Best before:</span>
+                    <span className="font-medium">
+                      {new Date(item.bestBeforeDateTime).toLocaleDateString()}{' '}
+                      {new Date(item.bestBeforeDateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
                   </p>
-                  <p>
-                    <span className="font-medium text-[#68736D]">Pickup location:</span> {item.pickupAddress?.city || 'Local pickup'}
+                  <p className="flex justify-between">
+                    <span className="text-[#68736D]">Pickup window:</span>
+                    <span>{item.pickupDate || new Date(item.pickupDateTime).toLocaleDateString()} ({item.pickupStartTime || ''} - {item.pickupEndTime || ''})</span>
                   </p>
-                  {item.allergens && item.allergens.length > 0 && (
-                    <p className="text-xs text-[#966817] bg-[#FDF6EA] border border-[#F4DCAD] p-1.5 rounded mt-2">
-                      <span className="font-medium">Allergens:</span> {item.allergens.join(', ')}
-                    </p>
-                  )}
+                  <p className="flex justify-between">
+                    <span className="text-[#68736D]">Location:</span>
+                    <span>{item.pickupAddress?.city || 'Local pickup'}</span>
+                  </p>
                 </div>
               </div>
 
