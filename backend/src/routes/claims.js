@@ -78,6 +78,15 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
       relatedEntityId: donation._id,
     });
 
+    // Create Notification for the Recipient
+    await Notification.create({
+      userId: req.user._id,
+      title: 'Claim Confirmed',
+      message: `You successfully claimed "${donation.foodName}". Your representative ${representative.fullName} has been assigned for pickup.`,
+      type: 'CLAIM_CONFIRMED',
+      relatedEntityId: donation._id,
+    });
+
     return res.status(201).json({
       success: true,
       message: 'Food claimed successfully. Recipient representative assigned.',

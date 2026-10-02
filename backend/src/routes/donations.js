@@ -3,9 +3,10 @@ const router = express.Router();
 const multer = require('multer');
 const Donation = require('../models/Donation');
 const DonorProfile = require('../models/DonorProfile');
+const RecipientProfile = require('../models/RecipientProfile');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 const { uploadFoodImage } = require('../services/cloudinaryService');
 
@@ -185,15 +186,166 @@ router.post('/upload-image', requireAuth, requireRole('DONOR'), (req, res) => {
   });
 });
 
+// Haversine distance calculator in kilometers
+function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+  if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return null;
+  const nLat1 = parseFloat(lat1);
+  const nLon1 = parseFloat(lon1);
+  const nLat2 = parseFloat(lat2);
+  const nLon2 = parseFloat(lon2);
+  if (isNaN(nLat1) || isNaN(nLon1) || isNaN(nLat2) || isNaN(nLon2)) return null;
+  if (nLat1 === 0 && nLon1 === 0) return null;
+  if (nLat2 === 0 && nLon2 === 0) return null;
+
+  const R = 6371; // Earth's radius in km
+  const dLat = (nLat2 - nLat1) * (Math.PI / 180);
+  const dLon = (lon2 - lon1) * (Math.PI / 180);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(nLat1 * (Math.PI / 180)) *
+      Math.cos(nLat2 * (Math.PI / 180)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
+}
+
+// Matching evaluation helper
+function evaluatePotentialMatch(donation, distanceKm, recipient) {
+  if (!recipient || !recipient.recipientType) {
+    return {
+      isPotentialMatch: false,
+      matchScore: 0,
+      matchReasons: [],
+    };
+  }
+
+  const reasons = [];
+  let score = 50;
+
+  const {
+    recipientType,
+    dietaryRestrictions,
+    mealTimings,
+    receivingTime,
+    beneficiaryCount,
+    studentCount,
+    residentCount,
+    childrenCount,
+    capacityOccupancy,
+    foodRequirements,
+  } = recipient;
+
+  // 1. Dietary requirement check
+  const hasVegDietaryNeed =
+    (dietaryRestrictions && /veg|vegetarian/i.test(dietaryRestrictions)) ||
+    ['Old Age Home', 'School', 'Government School'].includes(recipientType);
+
+  if (hasVegDietaryNeed) {
+    if (donation.foodType === 'Veg') {
+      reasons.push('Vegetarian food aligns with care and dietary preferences');
+      score += 15;
+    } else if (dietaryRestrictions && /strictly veg|only veg|no non-veg|pure veg/i.test(dietaryRestrictions)) {
+      score -= 30;
+    }
+  }
+
+  // 2. Quantity suitability based on recipient type counts
+  const targetCount = parseInt(
+    studentCount || childrenCount || residentCount || beneficiaryCount || capacityOccupancy || 0,
+    10
+  );
+
+  if (targetCount > 0 && donation.quantity) {
+    const qty = donation.quantity;
+    if (['servings', 'plates', 'meals', 'boxes', 'packets', 'items'].includes(donation.unit)) {
+      if (qty >= targetCount * 0.25) {
+        reasons.push(`Quantity of ${qty} ${donation.unit} provides meaningful portions for ~${targetCount} individuals`);
+        score += 15;
+      }
+    } else if (donation.unit === 'kg' && qty >= 5) {
+      reasons.push(`Bulk quantity of ${qty} kg can support kitchen meal preparation`);
+      score += 10;
+    }
+  }
+
+  // 3. Category match based on recipient type
+  if (['School', 'Government School', 'Orphanage'].includes(recipientType)) {
+    if (['Cooked Meals', 'Rice', 'Roti/Bread', 'Fruits', 'Snacks', 'Bakery'].includes(donation.category)) {
+      reasons.push(`${donation.category} is well-suited for child/student meal distribution`);
+      score += 10;
+    }
+  } else if (recipientType === 'Old Age Home') {
+    if (['Cooked Meals', 'Rice', 'Vegetables', 'Fruits'].includes(donation.category)) {
+      reasons.push(`Nutritious ${donation.category.toLowerCase()} suitable for senior residents`);
+      score += 10;
+    }
+  } else if (['Government Hospital', 'Private Hospital'].includes(recipientType)) {
+    if (donation.donorProfile?.donorCategory === 'CERTIFIED_ORGANIZATION') {
+      reasons.push('Certified commercial food establishment donor meets institutional criteria');
+      score += 15;
+    }
+  } else if (['NGO', 'Shelter Home', 'Food Relief Organization'].includes(recipientType)) {
+    reasons.push(`Surplus ${donation.category.toLowerCase()} can be integrated into relief distribution`);
+    score += 10;
+  }
+
+  // 4. Food Requirements keyword alignment
+  if (foodRequirements && donation.category) {
+    const reqLower = foodRequirements.toLowerCase();
+    if (reqLower.includes(donation.category.toLowerCase()) || reqLower.includes(donation.foodName.toLowerCase())) {
+      reasons.push(`Matches specified food requirement: "${donation.category}"`);
+      score += 15;
+    }
+  }
+
+  // 5. Proximity
+  if (distanceKm !== null) {
+    if (distanceKm <= 5) {
+      reasons.push(`Nearby pickup: ${distanceKm} km away`);
+      score += 15;
+    } else if (distanceKm <= 15) {
+      reasons.push(`Within local collection distance (${distanceKm} km)`);
+      score += 10;
+    }
+  }
+
+  const isPotentialMatch = score >= 60 || reasons.length >= 2;
+
+  return {
+    isPotentialMatch,
+    matchScore: Math.min(100, Math.max(0, score)),
+    matchReasons: reasons,
+  };
+}
+
 // ==========================================
 // 2. GET /api/donations/available
 // Public / Recipient search and discovery
+// Strictly real MongoDB records (status === AVAILABLE and valid/not expired)
+// Excludes expired, cancelled, completed, claimed records
 // ==========================================
-router.get('/available', async (req, res) => {
+router.get('/available', optionalAuth, async (req, res) => {
   try {
-    const { category, foodType, search, lat, lng, radiusKm } = req.query;
+    const {
+      category,
+      foodType,
+      search,
+      lat,
+      lng,
+      radiusKm,
+      minQuantity,
+      maxQuantity,
+      pickupDate,
+      onlyMatched,
+      recipientType,
+      dietary,
+      targetCount,
+    } = req.query;
+
     const now = new Date();
 
+    // Strict availability and validity filter
     const query = {
       status: 'AVAILABLE',
       availableUntilDateTime: { $gt: now },
@@ -208,31 +360,104 @@ router.get('/available', async (req, res) => {
       query.foodType = foodType;
     }
 
-    if (search && search.trim()) {
-      query.$or = [
-        { foodName: { $regex: search.trim(), $options: 'i' } },
-        { description: { $regex: search.trim(), $options: 'i' } },
-      ];
+    if (pickupDate && pickupDate.trim()) {
+      query.pickupDate = pickupDate.trim();
     }
 
-    if (lat && lng) {
-      const radius = parseFloat(radiusKm) || 25; // default 25km radius
-      query.location = {
-        $near: {
-          $geometry: {
-            type: 'Point',
-            coordinates: [parseFloat(lng), parseFloat(lat)],
-          },
-          $maxDistance: radius * 1000,
-        },
-      };
+    if (minQuantity || maxQuantity) {
+      query.quantity = {};
+      if (minQuantity) query.quantity.$gte = parseFloat(minQuantity);
+      if (maxQuantity) query.quantity.$lte = parseFloat(maxQuantity);
+    }
+
+    if (search && search.trim()) {
+      const term = search.trim();
+      query.$or = [
+        { foodName: { $regex: term, $options: 'i' } },
+        { description: { $regex: term, $options: 'i' } },
+        { 'pickupAddress.city': { $regex: term, $options: 'i' } },
+      ];
     }
 
     const donations = await Donation.find(query)
       .populate('donorId', 'name email phone donorType')
       .sort({ createdAt: -1 });
 
-    return res.status(200).json({ donations });
+    // Lookup donor profiles in batch
+    const donorUserIds = donations.map((d) => d.donorId?._id).filter(Boolean);
+    const donorProfiles = await DonorProfile.find({ userId: { $in: donorUserIds } }).lean();
+    const profileMap = new Map();
+    donorProfiles.forEach((p) => profileMap.set(p.userId.toString(), p));
+
+    // Resolve recipient context for personalized matching
+    let recipient = null;
+    if (req.user && req.user.role === 'RECIPIENT') {
+      recipient = await RecipientProfile.findOne({ userId: req.user._id }).lean();
+    }
+    if (!recipient && (recipientType || dietary || targetCount)) {
+      recipient = {
+        recipientType: recipientType || '',
+        dietaryRestrictions: dietary || '',
+        beneficiaryCount: targetCount || '',
+        studentCount: targetCount || '',
+        residentCount: targetCount || '',
+        childrenCount: targetCount || '',
+      };
+    }
+
+    // Process and enrich real listings
+    let processedDonations = donations.map((donation) => {
+      const d = donation.toObject ? donation.toObject() : donation;
+      const donorProf = d.donorId?._id ? profileMap.get(d.donorId._id.toString()) : null;
+
+      let distanceKm = null;
+      if (lat && lng && d.location?.coordinates && d.location.coordinates.length === 2) {
+        const [dLng, dLat] = d.location.coordinates;
+        if (dLat !== 0 || dLng !== 0) {
+          distanceKm = calculateDistanceKm(parseFloat(lat), parseFloat(lng), dLat, dLng);
+        }
+      }
+
+      const donorDetails = {
+        donorCategory: donorProf?.donorCategory || (d.donorId?.donorType === 'INDIVIDUAL' ? 'INDIVIDUAL' : 'CERTIFIED_ORGANIZATION'),
+        organizationName: donorProf?.organizationName || '',
+        organizationType: donorProf?.organizationType || '',
+        fullName: donorProf?.fullName || '',
+        eventSourceType: donorProf?.eventSourceType || '',
+        city: donorProf?.address?.city || d.pickupAddress?.city || '',
+      };
+
+      const matchInfo = evaluatePotentialMatch({ ...d, donorProfile: donorDetails }, distanceKm, recipient);
+
+      return {
+        ...d,
+        distanceKm,
+        donorProfile: donorDetails,
+        isPotentialMatch: matchInfo.isPotentialMatch,
+        matchScore: matchInfo.matchScore,
+        matchReasons: matchInfo.matchReasons,
+      };
+    });
+
+    // Apply distance filter if radiusKm provided
+    if (radiusKm && lat && lng) {
+      const maxRadius = parseFloat(radiusKm);
+      processedDonations = processedDonations.filter(
+        (d) => d.distanceKm === null || d.distanceKm <= maxRadius
+      );
+    }
+
+    // Apply onlyMatched filter
+    if (onlyMatched === 'true') {
+      processedDonations = processedDonations.filter((d) => d.isPotentialMatch);
+    }
+
+    return res.status(200).json({
+      success: true,
+      disclaimer: 'Matching assists in discovering potentially suitable donations based on institutional profile criteria. FOODLINK does not guarantee suitability, food safety, or dietary compliance.',
+      totalAvailable: processedDonations.length,
+      donations: processedDonations,
+    });
   } catch (error) {
     console.error('Error fetching available donations:', error);
     return res.status(500).json({ message: 'Failed to fetch donations.' });
