@@ -36,10 +36,6 @@ const uploadFoodImage = async (file) => {
         {
           folder: 'foodlink/donations',
           resource_type: 'image',
-          transformation: [
-            { width: 1200, height: 900, crop: 'limit' },
-            { quality: 'auto:good', fetch_format: 'auto' },
-          ],
         },
         (error, result) => {
           if (error) {
@@ -60,24 +56,31 @@ const uploadFoodImage = async (file) => {
     });
   }
 
-  // Graceful local development fallback if Cloudinary credentials are not configured
-  console.warn('[CloudinaryService] Cloudinary credentials not configured. Saving image locally.');
-  const uploadsDir = path.join(__dirname, '../../uploads/donations');
-  if (!fs.existsSync(uploadsDir)) {
-    fs.mkdirSync(uploadsDir, { recursive: true });
+  // Graceful fallback for local development only (not supported on Vercel serverless read-only filesystem)
+  if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
+    try {
+      const uploadsDir = path.join(__dirname, '../../uploads/donations');
+      if (!fs.existsSync(uploadsDir)) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+      }
+
+      const ext = path.extname(file.originalname) || (file.mimetype === 'image/png' ? '.png' : '.jpg');
+      const filename = `donation_${Date.now()}_${Math.random().toString(36).substring(2, 9)}${ext}`;
+      const filepath = path.join(uploadsDir, filename);
+
+      await fs.promises.writeFile(filepath, file.buffer);
+      const localUrl = `/uploads/donations/${filename}`;
+
+      return {
+        secure_url: localUrl,
+        public_id: `local_donations_${filename}`,
+      };
+    } catch (localErr) {
+      console.warn('Local upload fallback failed:', localErr.message);
+    }
   }
 
-  const ext = path.extname(file.originalname) || (file.mimetype === 'image/png' ? '.png' : '.jpg');
-  const filename = `donation_${Date.now()}_${Math.random().toString(36).substring(2, 9)}${ext}`;
-  const filepath = path.join(uploadsDir, filename);
-
-  await fs.promises.writeFile(filepath, file.buffer);
-  const localUrl = `/uploads/donations/${filename}`;
-
-  return {
-    secure_url: localUrl,
-    public_id: `local_donations_${filename}`,
-  };
+  throw new Error('Cloudinary storage is not configured or credentials could not be verified. Please verify CLOUDINARY_URL in Vercel Environment Variables.');
 };
 
 module.exports = {
