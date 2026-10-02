@@ -101,5 +101,7 @@ ClaimSchema.virtual('claimStatus')
   });
 
 ClaimSchema.index({ donationId: 1, recipientId: 1 });
+ClaimSchema.index({ claimedAt: -1 });
+ClaimSchema.index({ status: 1, claimedAt: -1 });
 
 module.exports = mongoose.model('Claim', ClaimSchema);

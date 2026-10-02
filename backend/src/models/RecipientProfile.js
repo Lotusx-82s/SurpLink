@@ -200,5 +200,6 @@ RecipientProfileSchema.virtual('contactPersonRole').get(function () {
 });
 
 RecipientProfileSchema.index({ location: '2dsphere' });
+RecipientProfileSchema.index({ recipientType: 1 });
 
 module.exports = mongoose.model('RecipientProfile', RecipientProfileSchema);

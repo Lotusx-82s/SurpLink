@@ -108,4 +108,10 @@ CollectionRecordSchema.virtual('checklistVerified').get(function () {
   return this.checklistAcknowledgement?.verified !== false;
 });
 
+// Performance indexes for aggregation pipelines
+CollectionRecordSchema.index({ collectedAt: -1 });
+CollectionRecordSchema.index({ collectedAt: 1, quantityCollected: 1 });
+CollectionRecordSchema.index({ recipientId: 1, collectedAt: -1 });
+CollectionRecordSchema.index({ donorId: 1, collectedAt: -1 });
+
 module.exports = mongoose.model('CollectionRecord', CollectionRecordSchema);

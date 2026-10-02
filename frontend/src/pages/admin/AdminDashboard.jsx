@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useContext } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { AuthContext } from '../../context/AuthContext';
 import Card from '../../components/Card';
@@ -998,6 +998,22 @@ export default function AdminDashboard() {
       {/* ========================================================================= */}
       {activeSection === 'analytics' && (
         <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-white p-4 rounded-xl border border-gray-200">
+            <div>
+              <h2 className="text-base font-bold text-gray-900">Platform Analytics & Aggregations</h2>
+              <p className="text-xs text-gray-500">Live operational database records aggregated directly from MongoDB</p>
+            </div>
+            <Link
+              to="/analytics"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-semibold hover:bg-emerald-100 transition"
+            >
+              <span>Open Interactive Charts Dashboard</span>
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
+            </Link>
+          </div>
+
           {loading ? (
             <LoadingState message="Loading analytics..." />
           ) : !analytics ? (

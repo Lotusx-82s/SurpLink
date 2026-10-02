@@ -148,5 +148,7 @@ const DonorProfileSchema = new mongoose.Schema(
 );
 
 DonorProfileSchema.index({ location: '2dsphere' });
+DonorProfileSchema.index({ donorCategory: 1 });
+DonorProfileSchema.index({ organizationType: 1 });
 
 module.exports = mongoose.model('DonorProfile', DonorProfileSchema);

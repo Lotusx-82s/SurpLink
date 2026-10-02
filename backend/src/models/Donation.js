@@ -192,5 +192,8 @@ const DonationSchema = new mongoose.Schema(
 DonationSchema.index({ location: '2dsphere' });
 DonationSchema.index({ status: 1, bestBeforeDateTime: 1 });
 DonationSchema.index({ donorId: 1, status: 1 });
+DonationSchema.index({ createdAt: -1 });
+DonationSchema.index({ status: 1, createdAt: -1 });
+DonationSchema.index({ category: 1 });
 
 module.exports = mongoose.model('Donation', DonationSchema);
