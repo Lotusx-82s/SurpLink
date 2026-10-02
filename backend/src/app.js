@@ -35,11 +35,12 @@ app.use(
       if (
         origin === allowedOrigin ||
         origin.startsWith('http://localhost:') ||
+        origin.startsWith('http://127.0.0.1:') ||
         origin.endsWith('.vercel.app')
       ) {
         return callback(null, true);
       }
-      return callback(null, true);
+      return callback(new Error('Blocked by CORS policy: origin not allowed'));
     },
     credentials: true,
   })
@@ -74,6 +75,12 @@ app.use('/api/volunteer', volunteerRouter);
 
 // Global error handler
 app.use((err, req, res, next) => {
+  if (err.message && err.message.includes('CORS')) {
+    return res.status(403).json({ message: err.message });
+  }
+  if (err.name === 'CastError') {
+    return res.status(400).json({ message: 'Invalid ID format.' });
+  }
   console.error(err);
   res.status(err.status || 500).json({ message: err.message || 'Internal Server Error' });
 });

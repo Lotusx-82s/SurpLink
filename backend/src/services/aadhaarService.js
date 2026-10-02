@@ -82,12 +82,17 @@ async function generateOtp(aadhaarNumber) {
     throw error;
   }
 
-  // If live enterprise UIDAI provider is not configured, run in demo mode
+  // If live enterprise UIDAI provider is not configured, run in demo mode in local development only
   if (!isProviderConfigured()) {
+    if (process.env.NODE_ENV === 'production') {
+      const error = new Error('Identity verification provider is not configured. Please contact system administrator.');
+      error.code = 'PROVIDER_NOT_CONFIGURED';
+      throw error;
+    }
     return {
       referenceId: 'DEMO_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
       maskedMobile: 'XXXX-XXXX-9999',
-      message: 'Demo verification mode active. Enter OTP 123456 to verify.',
+      message: 'Local development demo mode active. Enter OTP 123456 to verify.',
     };
   }
 

@@ -181,16 +181,26 @@ router.post('/send-otp', otpSendLimiter, async (req, res) => {
       emailResult = await sendOtpEmail(normalizedEmail, rawOtp);
     } catch (emailError) {
       console.error('Email dispatch error:', emailError);
+      if (process.env.NODE_ENV === 'production') {
+        return res.status(502).json({
+          message: 'Unable to deliver verification code to your email. Please try again later.',
+        });
+      }
       return res.status(200).json({
         success: true,
-        message: `Email could not be delivered (${emailError.message || 'Check App Password'}). For testing, enter code 123456.`,
+        message: `Email could not be delivered (${emailError.message || 'Check App Password'}). For local testing, enter code 123456.`,
       });
     }
 
     if (emailResult.skipped) {
+      if (process.env.NODE_ENV === 'production') {
+        return res.status(503).json({
+          message: 'Email service is temporarily unavailable. Please try again later.',
+        });
+      }
       return res.status(200).json({
         success: true,
-        message: 'No email credentials configured. Use verification code 123456 to continue.',
+        message: 'No email credentials configured. In local development, use code 123456 to continue.',
       });
     }
 
@@ -243,8 +253,9 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
       return res.status(429).json({ message: 'Maximum attempts exceeded. This code has been invalidated. Please request a new code.' });
     }
 
-    // Accept 123456 test code or real hashed OTP
-    const isTestMatch = otp.toString().trim() === '123456';
+    // Accept 123456 test code ONLY in non-production environments when email is unconfigured
+    const isDev = process.env.NODE_ENV !== 'production';
+    const isTestMatch = isDev && otp.toString().trim() === '123456';
     const isMatch = isTestMatch || (await bcrypt.compare(otp.toString().trim(), record.otpHash));
 
     if (!isMatch) {
@@ -1143,6 +1154,7 @@ router.patch('/profile', requireAuth, async (req, res) => {
       role,
       donorType,
       donorCategory,
+      recipientType,
       email,
       password,
       passwordHash,

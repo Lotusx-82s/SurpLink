@@ -86,7 +86,19 @@ UserSchema.virtual('isEmailVerified').get(function () {
   return this.emailVerified;
 });
 
-UserSchema.set('toJSON', { virtuals: true });
-UserSchema.set('toObject', { virtuals: true });
+UserSchema.set('toJSON', {
+  virtuals: true,
+  transform: (doc, ret) => {
+    delete ret.passwordHash;
+    return ret;
+  },
+});
+UserSchema.set('toObject', {
+  virtuals: true,
+  transform: (doc, ret) => {
+    delete ret.passwordHash;
+    return ret;
+  },
+});
 
 module.exports = mongoose.model('User', UserSchema);

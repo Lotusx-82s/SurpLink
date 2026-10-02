@@ -36,7 +36,7 @@ const createTransporter = () => {
 const sendOtpEmail = async (toEmail, otpCode) => {
   const transporter = createTransporter();
   if (!transporter) {
-    console.warn(`[EMAIL NOTICE] No email credentials configured. Test OTP: 123456`);
+    console.warn('[EMAIL NOTICE] No email credentials configured. Email dispatch skipped.');
     return { skipped: true };
   }
 
