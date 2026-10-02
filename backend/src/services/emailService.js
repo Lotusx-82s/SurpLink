@@ -12,6 +12,9 @@ const createTransporter = () => {
           user: process.env.EMAIL_USER.trim(),
           pass: cleanPass,
         },
+        connectionTimeout: 4000,
+        greetingTimeout: 4000,
+        socketTimeout: 4000,
       });
     }
 
@@ -22,6 +25,9 @@ const createTransporter = () => {
         user: process.env.EMAIL_USER.trim(),
         pass: cleanPass,
       },
+      connectionTimeout: 4000,
+      greetingTimeout: 4000,
+      socketTimeout: 4000,
     });
   }
   return null;

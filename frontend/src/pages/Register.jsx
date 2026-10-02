@@ -200,7 +200,21 @@ export default function Register() {
       setOtpSuccessMsg(res.data.message || 'Verification code sent to your email.');
       setCooldown(60);
     } catch (err) {
-      setOtpError(err.response?.data?.message || 'Failed to dispatch verification code.');
+      let msg = err.response?.data?.message;
+      if (!msg) {
+        if (typeof err.response?.data === 'string' && err.response.data.length < 150) {
+          msg = err.response.data;
+        } else if (err.response?.status === 504) {
+          msg = 'Server timeout (504). Please ensure MongoDB Atlas allows 0.0.0.0/0.';
+        } else if (err.response?.status === 500) {
+          msg = 'Internal server error (500). Please check Vercel Logs.';
+        } else if (err.message) {
+          msg = err.message;
+        } else {
+          msg = 'Failed to dispatch verification code.';
+        }
+      }
+      setOtpError(msg);
     } finally {
       setOtpLoading(false);
     }
