@@ -117,6 +117,16 @@ const DonationSchema = new mongoose.Schema(
         type: [Number], // [longitude, latitude]
         required: true,
         default: [0, 0],
+        validate: {
+          validator: function (val) {
+            if (!Array.isArray(val) || val.length !== 2) return false;
+            const [lng, lat] = val;
+            if (typeof lng !== 'number' || isNaN(lng) || lng < -180 || lng > 180) return false;
+            if (typeof lat !== 'number' || isNaN(lat) || lat < -90 || lat > 90) return false;
+            return true;
+          },
+          message: 'Coordinates must be valid [longitude, latitude] with longitude between -180 and 180, and latitude between -90 and 90.',
+        },
       },
     },
     foodImageUrl: {

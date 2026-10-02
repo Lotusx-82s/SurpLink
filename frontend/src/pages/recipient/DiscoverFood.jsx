@@ -8,6 +8,8 @@ import Modal from '../../components/Modal';
 import Input from '../../components/Input';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
+import InteractiveMap from '../../components/InteractiveMap';
+import PickupRouteModal from '../../components/PickupRouteModal';
 
 const FOOD_CATEGORIES = [
   'All Categories',
@@ -56,6 +58,10 @@ export default function DiscoverFood() {
 
   // Expanded checklist card modal or state
   const [checklistDonation, setChecklistDonation] = useState(null);
+
+  // Map & Route View State
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'map'
+  const [routeModalDonation, setRouteModalDonation] = useState(null);
 
   // Initialize recipient coordinates if stored in profile
   useEffect(() => {
@@ -246,6 +252,28 @@ export default function DiscoverFood() {
   const recipientType = user?.profile?.recipientType || user?.recipientType;
   const orgName = user?.profile?.organizationName || 'Recipient Organization';
 
+  // Format donation markers for OpenStreetMap Leaflet component
+  const donationMarkers = donations
+    .filter(
+      (d) =>
+        d.location?.coordinates &&
+        Array.isArray(d.location.coordinates) &&
+        d.location.coordinates.length === 2 &&
+        (d.location.coordinates[0] !== 0 || d.location.coordinates[1] !== 0)
+    )
+    .map((d) => ({
+      id: d._id,
+      lat: d.location.coordinates[1],
+      lng: d.location.coordinates[0],
+      title: d.foodName,
+      subtitle: `${d.quantity} ${d.unit} • ${d.category}`,
+      badge: d.foodType,
+      foodType: d.foodType,
+      distanceKm: d.distanceKm,
+      extra: `Pickup: ${d.pickupDate || ''} (${d.pickupStartTime || ''} - ${d.pickupEndTime || ''})`,
+      data: d,
+    }));
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Page Header */}
@@ -257,8 +285,33 @@ export default function DiscoverFood() {
           </p>
         </div>
 
-        {/* Location Detection Button */}
-        <div className="flex items-center gap-2">
+        {/* View Mode Switcher & Location Button */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex rounded-lg border border-gray-300 p-0.5 bg-white shadow-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                viewMode === 'grid'
+                  ? 'bg-[#047857] text-white shadow-xs'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              📋 Card Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('map')}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                viewMode === 'map'
+                  ? 'bg-[#047857] text-white shadow-xs'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+            >
+              🗺️ Map View ({donationMarkers.length})
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={detectLocation}
@@ -518,6 +571,35 @@ export default function DiscoverFood() {
           title="No surplus food available right now."
           description="Check back later or adjust your search filters. New surplus listings appear as donors publish them."
         />
+      ) : viewMode === 'map' ? (
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-xl border border-[#CBD5E1] shadow-sm">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
+              <div>
+                <h3 className="font-bold text-sm text-[#0F172A]">Available Surplus Food Map</h3>
+                <p className="text-xs text-[#64748B]">
+                  Interactive OpenStreetMap view of real pickup locations. Click any pin to inspect food portions, distance, and claim.
+                </p>
+              </div>
+              <span className="text-xs text-[#047857] font-semibold bg-[#ECFDF5] px-2.5 py-1 rounded-full border border-[#A7F3D0]">
+                {donationMarkers.length} Food Listings Pinned
+              </span>
+            </div>
+
+            <InteractiveMap
+              markers={donationMarkers}
+              userLocation={
+                userCoords?.lat && userCoords?.lng
+                  ? { lat: userCoords.lat, lng: userCoords.lng, label: orgName }
+                  : null
+              }
+              height="520px"
+              onMarkerClick={(m) => {
+                if (m.data) handleOpenClaim(m.data);
+              }}
+            />
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {donations.map((item) => (
@@ -674,11 +756,19 @@ export default function DiscoverFood() {
               </div>
 
               {/* Card Action Footer */}
-              <div className="pt-3 border-t border-gray-100">
+              <div className="pt-3 border-t border-gray-100 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRouteModalDonation(item)}
+                  className="text-xs text-[#047857] hover:underline font-semibold flex items-center gap-1 cursor-pointer py-1.5 px-2 rounded hover:bg-[#ECFDF5]"
+                >
+                  <span>📍</span> Route & Map
+                </button>
+
                 <Button
                   variant="primary"
                   onClick={() => handleOpenClaim(item)}
-                  className="w-full justify-center"
+                  className="justify-center text-xs px-3 py-1.5"
                 >
                   Claim for Organization
                 </Button>
@@ -849,6 +939,15 @@ export default function DiscoverFood() {
           </form>
         )}
       </Modal>
+
+      {/* PICKUP ROUTE & MAP MODAL */}
+      <PickupRouteModal
+        isOpen={Boolean(routeModalDonation)}
+        onClose={() => setRouteModalDonation(null)}
+        donation={routeModalDonation}
+        recipientLocation={userCoords}
+        organizationName={orgName}
+      />
     </div>
   );
 }

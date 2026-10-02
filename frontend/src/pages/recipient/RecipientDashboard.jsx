@@ -7,12 +7,74 @@ import Button from '../../components/Button';
 import Badge from '../../components/Badge';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
+import Input from '../../components/Input';
+import LocationPicker from '../../components/LocationPicker';
+import InteractiveMap from '../../components/InteractiveMap';
 
 export default function RecipientDashboard() {
-  const { user } = useContext(AuthContext);
+  const { user, refreshUser } = useContext(AuthContext);
   const [claims, setClaims] = useState([]);
   const [availableCount, setAvailableCount] = useState(0);
   const [loading, setLoading] = useState(true);
+
+  // Facility Location state & editor
+  const [isEditingLocation, setIsEditingLocation] = useState(false);
+  const [savingLocation, setSavingLocation] = useState(false);
+  const [locationSuccess, setLocationSuccess] = useState('');
+  const [locationError, setLocationError] = useState('');
+
+  const [street, setStreet] = useState('');
+  const [city, setCity] = useState('');
+  const [stateName, setStateName] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [latitude, setLatitude] = useState(19.076);
+  const [longitude, setLongitude] = useState(72.8777);
+
+  // Sync initial location values from user profile
+  useEffect(() => {
+    if (user?.profile?.address) {
+      setStreet(user.profile.address.street || '');
+      setCity(user.profile.address.city || '');
+      setStateName(user.profile.address.state || '');
+      setPostalCode(user.profile.address.postalCode || '');
+    }
+    if (user?.profile?.location?.coordinates && Array.isArray(user.profile.location.coordinates)) {
+      const [lng, lat] = user.profile.location.coordinates;
+      if (lng && lat && !isNaN(lng) && !isNaN(lat)) {
+        setLongitude(Number(lng));
+        setLatitude(Number(lat));
+      }
+    }
+  }, [user]);
+
+  const handleSaveLocation = async (e) => {
+    e.preventDefault();
+    setLocationError('');
+    setLocationSuccess('');
+    setSavingLocation(true);
+
+    try {
+      await axios.put('/api/recipients/profile/location', {
+        street,
+        city,
+        state: stateName,
+        postalCode,
+        latitude: Number(latitude),
+        longitude: Number(longitude),
+      });
+
+      setLocationSuccess('Organization facility location updated successfully!');
+      if (refreshUser) await refreshUser();
+      setTimeout(() => {
+        setIsEditingLocation(false);
+        setLocationSuccess('');
+      }, 1500);
+    } catch (err) {
+      setLocationError(err.response?.data?.message || 'Failed to update organization location.');
+    } finally {
+      setSavingLocation(false);
+    }
+  };
 
   useEffect(() => {
     Promise.all([
@@ -224,6 +286,165 @@ export default function RecipientDashboard() {
               </div>
             </div>
           )}
+
+          {/* Facility Location & Geospatial Routing Section */}
+          <div className="mb-8 bg-white border border-[#DDE3DD] rounded-lg p-5 shadow-sm">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 pb-3 border-b border-[#EBEFEB]">
+              <div>
+                <span className="text-xs font-semibold text-[#2F6B4F] uppercase tracking-wider">
+                  Organization Facility Location & Map
+                </span>
+                <h2 className="text-lg font-bold text-[#1F2924] mt-0.5">
+                  {user?.profile?.address?.city
+                    ? `${user?.profile?.address?.city}, ${user?.profile?.address?.state || ''}`
+                    : 'Facility Coordinates'}
+                </h2>
+                <p className="text-xs text-[#68736D] mt-0.5">
+                  Used by OpenStreetMap to calculate pickup travel distances and route your representative.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setIsEditingLocation((prev) => !prev)}
+                >
+                  {isEditingLocation ? '✕ Close Editor' : '📍 Update Pinned Location'}
+                </Button>
+              </div>
+            </div>
+
+            {locationSuccess && (
+              <div className="mb-4 p-3 bg-[#EAF5EF] border border-[#2F6B4F]/30 rounded text-xs text-[#2F6B4F] font-semibold">
+                ✓ {locationSuccess}
+              </div>
+            )}
+            {locationError && (
+              <div className="mb-4 p-3 bg-[#FDF2F2] border border-[#C94C4C]/30 rounded text-xs text-[#C94C4C] font-semibold">
+                ⚠ {locationError}
+              </div>
+            )}
+
+            {!isEditingLocation ? (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <div className="lg:col-span-1 space-y-3 text-xs">
+                  <div>
+                    <span className="text-[#68736D] block">Registered Address:</span>
+                    <p className="font-semibold text-[#1F2924] mt-0.5">
+                      {user?.profile?.address?.street || 'No street specified'}
+                    </p>
+                    <p className="text-[#1F2924]">
+                      {[user?.profile?.address?.city, user?.profile?.address?.state, user?.profile?.address?.postalCode]
+                        .filter(Boolean)
+                        .join(', ') || 'Address not configured'}
+                    </p>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#EBEFEB]">
+                    <span className="text-[#68736D] block">Pinned Coordinates:</span>
+                    <span className="font-mono text-[11px] text-[#2F6B4F] bg-[#EAF5EF] px-2 py-0.5 rounded mt-1 inline-block">
+                      Lat: {user?.profile?.location?.coordinates?.[1]?.toFixed(4) || latitude.toFixed(4)}, Lng: {user?.profile?.location?.coordinates?.[0]?.toFixed(4) || longitude.toFixed(4)}
+                    </span>
+                  </div>
+
+                  <div className="p-3 bg-[#FAF8F5] border border-[#E3DAC9] rounded text-[11px] text-[#555] space-y-1">
+                    <p className="font-semibold text-[#1F2924]">Representative Pickup Policy:</p>
+                    <p>FOODLINK does not provide delivery services. Your organization sends its own authorized representative to inspect items and collect food.</p>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-2">
+                  <InteractiveMap
+                    center={[
+                      user?.profile?.location?.coordinates?.[1] || latitude,
+                      user?.profile?.location?.coordinates?.[0] || longitude,
+                    ]}
+                    zoom={14}
+                    height="220px"
+                    recipientPoint={{
+                      latitude: user?.profile?.location?.coordinates?.[1] || latitude,
+                      longitude: user?.profile?.location?.coordinates?.[0] || longitude,
+                      name: user?.profile?.organizationName || 'Our Facility',
+                      type: user?.profile?.recipientType,
+                    }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveLocation} className="space-y-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="sm:col-span-2">
+                    <Input
+                      id="facilityStreet"
+                      label="Street Address / Facility Gate"
+                      value={street}
+                      onChange={(e) => setStreet(e.target.value)}
+                      placeholder="e.g. 42 Welfare Lane, Near Central Station"
+                      required
+                    />
+                  </div>
+                  <Input
+                    id="facilityCity"
+                    label="City"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="e.g. Mumbai"
+                    required
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      id="facilityState"
+                      label="State"
+                      value={stateName}
+                      onChange={(e) => setStateName(e.target.value)}
+                      placeholder="e.g. Maharashtra"
+                      required
+                    />
+                    <Input
+                      id="facilityPostal"
+                      label="Postal Code"
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value)}
+                      placeholder="e.g. 400001"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#1F2924] mb-1">
+                    Pin Your Organization Location on OpenStreetMap
+                  </label>
+                  <LocationPicker
+                    latitude={latitude}
+                    longitude={longitude}
+                    onChange={({ latitude: lat, longitude: lng }) => {
+                      setLatitude(lat);
+                      setLongitude(lng);
+                    }}
+                    addressHint={street ? `${street}, ${city}, ${stateName}` : `${city}, ${stateName}`}
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setIsEditingLocation(false)}
+                    disabled={savingLocation}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    disabled={savingLocation}
+                  >
+                    {savingLocation ? 'Saving Location...' : 'Save Facility Location'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
 
           {/* Pending Pickups / Claims */}
           <div className="mb-8">

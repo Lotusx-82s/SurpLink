@@ -380,6 +380,16 @@ router.get('/available', optionalAuth, async (req, res) => {
       ];
     }
 
+    // Leverage 2dsphere index with $geoWithin when radiusKm, lat, and lng are provided
+    if (radiusKm && lat && lng) {
+      const radiusInRadians = parseFloat(radiusKm) / 6378.1;
+      query.location = {
+        $geoWithin: {
+          $centerSphere: [[parseFloat(lng), parseFloat(lat)], radiusInRadians],
+        },
+      };
+    }
+
     const donations = await Donation.find(query)
       .populate('donorId', 'name email phone donorType')
       .sort({ createdAt: -1 });
@@ -411,11 +421,23 @@ router.get('/available', optionalAuth, async (req, res) => {
       const d = donation.toObject ? donation.toObject() : donation;
       const donorProf = d.donorId?._id ? profileMap.get(d.donorId._id.toString()) : null;
 
+      let effectiveLat = lat ? parseFloat(lat) : null;
+      let effectiveLng = lng ? parseFloat(lng) : null;
+
+      // Fallback to recipient profile coordinates if not provided in query
+      if ((!effectiveLat || !effectiveLng) && recipient?.location?.coordinates && recipient.location.coordinates.length === 2) {
+        const [rLng, rLat] = recipient.location.coordinates;
+        if (rLat !== 0 || rLng !== 0) {
+          effectiveLat = rLat;
+          effectiveLng = rLng;
+        }
+      }
+
       let distanceKm = null;
-      if (lat && lng && d.location?.coordinates && d.location.coordinates.length === 2) {
+      if (effectiveLat && effectiveLng && d.location?.coordinates && d.location.coordinates.length === 2) {
         const [dLng, dLat] = d.location.coordinates;
         if (dLat !== 0 || dLng !== 0) {
-          distanceKm = calculateDistanceKm(parseFloat(lat), parseFloat(lng), dLat, dLng);
+          distanceKm = calculateDistanceKm(effectiveLat, effectiveLng, dLat, dLng);
         }
       }
 
@@ -428,10 +450,23 @@ router.get('/available', optionalAuth, async (req, res) => {
         city: donorProf?.address?.city || d.pickupAddress?.city || '',
       };
 
+      // Privacy protection: Do not expose private residential street addresses on public listings
+      const isIndividual = donorDetails.donorCategory === 'INDIVIDUAL';
+      const isClaimedByMe = req.user && d.claimedBy && d.claimedBy.toString() === req.user._id.toString();
+      const sanitizedAddress = {
+        city: d.pickupAddress?.city || '',
+        state: d.pickupAddress?.state || '',
+        postalCode: d.pickupAddress?.postalCode || '',
+        street: isIndividual && !isClaimedByMe
+          ? `${d.pickupAddress?.city || 'Neighborhood'} (exact pickup address provided upon claim)`
+          : (d.pickupAddress?.street || ''),
+      };
+
       const matchInfo = evaluatePotentialMatch({ ...d, donorProfile: donorDetails }, distanceKm, recipient);
 
       return {
         ...d,
+        pickupAddress: sanitizedAddress,
         distanceKm,
         donorProfile: donorDetails,
         isPotentialMatch: matchInfo.isPotentialMatch,

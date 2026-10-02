@@ -7,6 +7,7 @@ import Input from '../components/Input';
 import Button from '../components/Button';
 import Select from '../components/Select';
 import Logo from '../components/Logo';
+import LocationPicker from '../components/LocationPicker';
 
 const FOOD_CATEGORY_OPTIONS = [
   'Cooked Meals',
@@ -148,6 +149,8 @@ export default function Register() {
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [latitude, setLatitude] = useState(19.0760);
+  const [longitude, setLongitude] = useState(72.8777);
 
   // Shared Account Credentials
   const [email, setEmail] = useState('');
@@ -614,11 +617,13 @@ export default function Register() {
         dietaryRestrictions,
         supportingAuthorization,
         activityEventDetails,
-        // Address
+        // Address & Geospatial Coordinates
         street,
         city,
         state: stateName,
         postalCode,
+        latitude,
+        longitude,
       });
     } catch (err) {
       setFormError(err.response?.data?.message || 'Registration failed. Please check your inputs.');
@@ -1238,6 +1243,17 @@ export default function Register() {
                       onChange={(e) => setPostalCode(e.target.value)}
                       placeholder="e.g. 400001"
                     />
+                    <div className="sm:col-span-2 mt-2">
+                      <LocationPicker
+                        latitude={latitude}
+                        longitude={longitude}
+                        addressHint={`${street} ${city} ${stateName}`}
+                        onChange={({ latitude: lat, longitude: lng }) => {
+                          setLatitude(lat);
+                          setLongitude(lng);
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -2376,6 +2392,17 @@ export default function Register() {
                       onChange={(e) => setPostalCode(e.target.value)}
                       placeholder="e.g. 400001"
                     />
+                    <div className="sm:col-span-2 mt-2">
+                      <LocationPicker
+                        latitude={latitude}
+                        longitude={longitude}
+                        addressHint={`${street} ${city} ${stateName}`}
+                        onChange={({ latitude: lat, longitude: lng }) => {
+                          setLatitude(lat);
+                          setLongitude(lng);
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
 

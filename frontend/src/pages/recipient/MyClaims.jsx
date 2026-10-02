@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useContext } from 'react';
 import axios from 'axios';
+import { AuthContext } from '../../context/AuthContext';
 import Card from '../../components/Card';
 import Badge from '../../components/Badge';
 import Button from '../../components/Button';
 import Modal from '../../components/Modal';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
+import PickupRouteModal from '../../components/PickupRouteModal';
 
 export default function MyClaims() {
+  const { user } = useContext(AuthContext);
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -18,6 +21,9 @@ export default function MyClaims() {
   const [confirming, setConfirming] = useState(false);
   const [modalMessage, setModalMessage] = useState('');
   const [isError, setIsError] = useState(false);
+
+  // Route & Map Modal State
+  const [routeModalDonation, setRouteModalDonation] = useState(null);
 
   // Cancel claim state
   const [cancelClaimId, setCancelClaimId] = useState(null);
@@ -236,6 +242,16 @@ export default function MyClaims() {
                   </div>
                 ) : (
                   <div className="space-y-2">
+                    {c.donationId && (
+                      <button
+                        type="button"
+                        onClick={() => setRouteModalDonation(c.donationId)}
+                        className="w-full text-center text-xs font-semibold text-[#047857] hover:underline py-1.5 bg-[#ECFDF5] border border-[#A7F3D0] rounded-md cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <span>📍</span> View Pickup Map & Route
+                      </button>
+                    )}
+
                     <Button
                       variant="primary"
                       onClick={() => handleOpenChecklist(c)}
@@ -376,6 +392,22 @@ export default function MyClaims() {
           </div>
         </Modal>
       )}
+
+      {/* PICKUP ROUTE & MAP MODAL */}
+      <PickupRouteModal
+        isOpen={Boolean(routeModalDonation)}
+        onClose={() => setRouteModalDonation(null)}
+        donation={routeModalDonation}
+        recipientLocation={
+          user?.profile?.location?.coordinates && user.profile.location.coordinates.length === 2
+            ? {
+                lng: user.profile.location.coordinates[0],
+                lat: user.profile.location.coordinates[1],
+              }
+            : null
+        }
+        organizationName={user?.profile?.organizationName || 'Your Organization'}
+      />
     </div>
   );
 }
