@@ -10,6 +10,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import DiscoverRecipients from "./pages/DiscoverRecipients";
 import Analytics from "./pages/Analytics";
+import Leaderboard from "./pages/Leaderboard";
 import DonorDashboard from "./pages/donor/DonorDashboard";
 import AddFood from "./pages/donor/AddFood";
 import MyDonations from "./pages/donor/MyDonations";
@@ -38,7 +39,7 @@ export default function App() {
             <Route path="/register" element={<Register />} />
             <Route path="/recipients" element={<DiscoverRecipients />} />
             <Route path="/analytics" element={<Analytics />} />
-            <Route path="/leaderboard" element={<Analytics />} />
+            <Route path="/leaderboard" element={<Leaderboard />} />
 
             {/* Donor routes - Protected (DONOR only) */}
             <Route

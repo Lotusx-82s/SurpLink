@@ -16,6 +16,7 @@ export default function Navbar() {
   const commonLinks = [
     { to: "/how-it-works", label: "How It Works" },
     { to: "/recipients", label: "Recipients" },
+    { to: "/leaderboard", label: "Leaderboard" },
     { to: "/analytics", label: "Analytics" },
     { to: "/about", label: "About" },
     { to: "/contact", label: "Contact" },

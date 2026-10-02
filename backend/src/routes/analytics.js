@@ -68,121 +68,42 @@ router.get('/summary', async (req, res) => {
   }
 });
 
+const leaderboardService = require('../services/leaderboardService');
+
 // GET /api/analytics/leaderboard (Strictly calculated from actual completed CollectionRecord records)
 router.get('/leaderboard', async (req, res) => {
   try {
-    const totalCompleted = await CollectionRecord.countDocuments();
+    const {
+      period = 'lifetime',
+      category = 'all',
+      scope = 'national',
+      city = '',
+      state = '',
+      recipientType = 'all',
+    } = req.query;
 
-    if (totalCompleted === 0) {
-      return res.status(200).json({
-        hasData: false,
-        message: 'Not enough data yet.',
-        topDonors: [],
-        topRecipients: [],
-      });
-    }
-
-    // Top Donors derived strictly from actual completed collection records
-    const topDonorsAgg = await CollectionRecord.aggregate([
-      {
-        $group: {
-          _id: '$donorId',
-          completedCollections: { $sum: 1 },
-          totalQuantity: { $sum: '$quantityCollected' },
-        },
-      },
-      { $sort: { completedCollections: -1, totalQuantity: -1 } },
-      { $limit: 10 },
-      {
-        $lookup: {
-          from: 'donorprofiles',
-          localField: '_id',
-          foreignField: 'userId',
-          as: 'donorProfile',
-        },
-      },
-      {
-        $lookup: {
-          from: 'users',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'donorUser',
-        },
-      },
-      {
-        $project: {
-          _id: 1,
-          completedCollections: 1,
-          totalQuantity: 1,
-          displayName: {
-            $ifNull: [
-              { $arrayElemAt: ['$donorProfile.organizationName', 0] },
-              { $arrayElemAt: ['$donorProfile.fullName', 0] },
-              { $arrayElemAt: ['$donorUser.email', 0] },
-            ],
-          },
-          category: { $arrayElemAt: ['$donorProfile.donorCategory', 0] },
-          city: { $arrayElemAt: ['$donorProfile.address.city', 0] },
-        },
-      },
+    const [topDonors, topRecipients, topCities] = await Promise.all([
+      leaderboardService.getTopDonors({ period, category, scope, city, state, limit: 10 }),
+      leaderboardService.getTopRecipients({ period, recipientType, scope, city, state, limit: 10 }),
+      leaderboardService.getTopCities({ period, limit: 10 }),
     ]);
 
-    // Top Recipients derived strictly from actual completed collection records
-    const topRecipientsAgg = await CollectionRecord.aggregate([
-      {
-        $group: {
-          _id: '$recipientId',
-          completedCollections: { $sum: 1 },
-          totalQuantity: { $sum: '$quantityCollected' },
-          beneficiariesServed: { $sum: '$beneficiariesServedEstimate' },
-        },
-      },
-      { $sort: { completedCollections: -1, totalQuantity: -1 } },
-      { $limit: 10 },
-      {
-        $lookup: {
-          from: 'recipientprofiles',
-          localField: '_id',
-          foreignField: 'userId',
-          as: 'recipientProfile',
-        },
-      },
-      {
-        $lookup: {
-          from: 'users',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'recipientUser',
-        },
-      },
-      {
-        $project: {
-          _id: 1,
-          completedCollections: 1,
-          totalQuantity: 1,
-          beneficiariesServed: 1,
-          displayName: {
-            $ifNull: [
-              { $arrayElemAt: ['$recipientProfile.organizationName', 0] },
-              { $arrayElemAt: ['$recipientUser.email', 0] },
-            ],
-          },
-          recipientType: { $arrayElemAt: ['$recipientProfile.recipientType', 0] },
-          city: { $arrayElemAt: ['$recipientProfile.address.city', 0] },
-        },
-      },
-    ]);
-
-    const hasData = topDonorsAgg.length > 0 || topRecipientsAgg.length > 0;
+    const hasData =
+      (topDonors && topDonors.length > 0) ||
+      (topRecipients && topRecipients.length > 0) ||
+      (topCities && topCities.length > 0);
 
     return res.status(200).json({
       hasData,
-      message: hasData ? 'Leaderboard calculated from completed transactions.' : 'Not enough data yet.',
-      topDonors: topDonorsAgg,
-      topRecipients: topRecipientsAgg,
+      message: hasData
+        ? 'Leaderboard calculated from completed transactions in MongoDB.'
+        : 'Not enough data yet.',
+      topDonors,
+      topRecipients,
+      topCities,
     });
   } catch (error) {
-    console.error('Error generating leaderboard:', error);
+    console.error('Error generating leaderboard in analytics:', error);
     return res.status(500).json({ message: 'Failed to compute leaderboard.' });
   }
 });
