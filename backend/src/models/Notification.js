@@ -6,28 +6,53 @@ const NotificationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
+      index: true,
+    },
+    type: {
+      type: String,
+      required: true,
+      enum: [
+        // Donor event types
+        'DONATION_POSTED',
+        'DONATION_CLAIMED',
+        'RECIPIENT_CLAIM_UPDATE',
+        'PICKUP_PENDING',
+        'COLLECTION_CONFIRMED',
+        'DONATION_COMPLETED',
+        'DONATION_EXPIRING',
+        'DONATION_EXPIRED',
+        // Recipient event types
+        'SUITABLE_FOOD_AVAILABLE',
+        'CLAIM_SUCCESSFUL',
+        'CLAIM_STATUS_UPDATE',
+        'PICKUP_REMINDER',
+        'DONATION_CANCELLED',
+        // Identity & Administrative event types
+        'VERIFICATION_STATUS',
+        'ADMIN_ALERT',
+        // Backward-compatibility aliases
+        'NEW_MATCHING_FOOD',
+        'FOOD_CLAIMED',
+        'CLAIM_ACCEPTED',
+        'CLAIM_CONFIRMED',
+        'CLAIM_CANCELLED',
+        'FOOD_EXPIRING',
+      ],
     },
     title: {
       type: String,
       required: true,
+      trim: true,
     },
     message: {
       type: String,
       required: true,
+      trim: true,
     },
-    type: {
+    relatedEntityType: {
       type: String,
-      enum: [
-        'NEW_MATCHING_FOOD',
-        'FOOD_CLAIMED',
-        'CLAIM_ACCEPTED',
-        'PICKUP_PENDING',
-        'COLLECTION_CONFIRMED',
-        'DONATION_COMPLETED',
-        'FOOD_EXPIRING',
-        'VERIFICATION_STATUS',
-      ],
-      required: true,
+      enum: ['DONATION', 'CLAIM', 'COLLECTION', 'USER', 'VERIFICATION', 'REPORT', 'SYSTEM'],
+      default: 'DONATION',
     },
     relatedEntityId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -36,11 +61,15 @@ const NotificationSchema = new mongoose.Schema(
     isRead: {
       type: Boolean,
       default: false,
+      index: true,
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true, // creates createdAt and updatedAt automatically
+  }
 );
 
+// Compound index for fast queries of a user's notifications sorted by date and filtered by read state
 NotificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Notification', NotificationSchema);

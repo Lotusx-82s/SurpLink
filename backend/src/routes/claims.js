@@ -6,6 +6,8 @@ const Donation = require('../models/Donation');
 const Claim = require('../models/Claim');
 const Checklist = require('../models/Checklist');
 const Notification = require('../models/Notification');
+const RecipientProfile = require('../models/RecipientProfile');
+const notificationService = require('../services/notificationService');
 const { requireAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 
@@ -80,22 +82,15 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
       items: checklistItems,
     });
 
-    // Create Notification for the Donor
-    await Notification.create({
-      userId: donation.donorId,
-      title: 'Food Claimed',
-      message: `Your surplus food donation "${donation.foodName}" has been claimed. Representative ${representative.fullName} will arrive for pickup.`,
-      type: 'FOOD_CLAIMED',
-      relatedEntityId: donation._id,
-    });
-
-    // Create Notification for the Recipient
-    await Notification.create({
-      userId: req.user._id,
-      title: 'Claim Confirmed',
-      message: `You successfully claimed "${donation.foodName}". Your representative ${representative.fullName} has been assigned for pickup.`,
-      type: 'CLAIM_CONFIRMED',
-      relatedEntityId: donation._id,
+    // Dispatch real event notifications to donor and recipient
+    const recipientProfile = await RecipientProfile.findOne({ userId: req.user._id });
+    notificationService.notifyClaimCreated(
+      claim,
+      donation,
+      representative.fullName,
+      recipientProfile?.organizationName
+    ).catch((err) => {
+      console.error('Failed to dispatch claim creation notifications:', err.message);
     });
 
     return res.status(201).json({
@@ -225,13 +220,12 @@ router.patch('/:id/cancel', requireAuth, async (req, res) => {
     });
 
     // Notify parties
-    await Notification.create({
-      userId: claim.donorId,
-      title: 'Claim Cancelled',
-      message: `The claim on your surplus food donation has been cancelled and returned to available listings.`,
-      type: 'CLAIM_CANCELLED',
-      relatedEntityId: claim.donationId,
-    });
+    const donation = await Donation.findById(claim.donationId);
+    if (donation) {
+      notificationService.notifyClaimCancelled(claim, donation, req.user.role).catch((err) => {
+        console.error('Failed to dispatch claim cancellation notification:', err.message);
+      });
+    }
 
     return res.status(200).json({
       success: true,
@@ -240,6 +234,51 @@ router.patch('/:id/cancel', requireAuth, async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: 'Failed to cancel claim: ' + error.message });
+  }
+});
+
+/**
+ * PATCH /api/claims/:id/representative
+ * Recipient updates representative details and notifies the donor.
+ */
+router.patch('/:id/representative', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
+  try {
+    const { fullName, contactNumber, governmentIdType, idLast4 } = req.body;
+    if (!fullName || !contactNumber) {
+      return res.status(400).json({ message: 'Representative full name and contact number are required.' });
+    }
+
+    const claim = await Claim.findOne({ _id: req.params.id, recipientId: req.user._id });
+    if (!claim) {
+      return res.status(404).json({ message: 'Claim not found or access denied.' });
+    }
+
+    if (claim.status === 'COLLECTED' || claim.status === 'CANCELLED') {
+      return res.status(400).json({ message: `Cannot update representative for a claim with status ${claim.status}.` });
+    }
+
+    claim.representative = {
+      fullName: fullName.trim(),
+      contactNumber: contactNumber.trim(),
+      governmentIdType: (governmentIdType || 'ORG_ID').trim(),
+      idLast4: (idLast4 || '').trim(),
+    };
+    await claim.save();
+
+    const donation = await Donation.findById(claim.donationId);
+    if (donation) {
+      notificationService.notifyRepresentativeUpdated(claim, donation, claim.representative).catch((err) => {
+        console.error('Failed to dispatch representative update notification:', err.message);
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Representative details updated successfully.',
+      representative: claim.representative,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to update representative: ' + error.message });
   }
 });
 

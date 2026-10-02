@@ -17,6 +17,7 @@ import RecipientDashboard from "./pages/recipient/RecipientDashboard";
 import DiscoverFood from "./pages/recipient/DiscoverFood";
 import MyClaims from "./pages/recipient/MyClaims";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import Notifications from "./pages/Notifications";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
@@ -121,6 +122,16 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={["ADMIN"]}>
                   <Analytics />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Authenticated user notifications */}
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute allowedRoles={["DONOR", "RECIPIENT", "ADMIN"]}>
+                  <Notifications />
                 </ProtectedRoute>
               }
             />

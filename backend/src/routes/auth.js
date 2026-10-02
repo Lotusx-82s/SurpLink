@@ -12,6 +12,7 @@ const Otp = require('../models/Otp');
 const AadhaarSession = require('../models/AadhaarSession');
 const aadhaarService = require('../services/aadhaarService');
 const AuditLog = require('../models/AuditLog');
+const notificationService = require('../services/notificationService');
 const { sendOtpEmail } = require('../services/emailService');
 const { requireAuth } = require('../middleware/auth');
 
@@ -944,6 +945,18 @@ router.post('/register', async (req, res) => {
         location: { type: 'Point', coordinates },
         verificationStatus: 'PENDING',
       });
+
+      // Dispatch admin alert for newly registered recipient organization
+      if (newProfile?.organizationName) {
+        notificationService.notifyAdmins({
+          title: 'New organization registered',
+          message: `Recipient organization "${newProfile.organizationName}" (${newProfile.recipientType}) has registered and requires profile review.`,
+          relatedEntityType: 'USER',
+          relatedEntityId: newUser._id,
+        }).catch((err) => {
+          console.error('Failed to notify admins of new organization:', err.message);
+        });
+      }
     }
 
     // Cleanup OTP record (Single use)
@@ -1249,6 +1262,15 @@ router.post('/verify-identity', requireAuth, async (req, res) => {
     profile.verificationReference = `${idDocumentType}-XXX-${idReferenceLast4.toString().trim()}`;
     profile.verificationTimestamp = new Date();
     await profile.save();
+
+    // Dispatch real notification to donor & admins
+    notificationService.notifyVerificationStatus(user._id, 'VERIFIED').catch(() => {});
+    notificationService.notifyAdmins({
+      title: 'Donor identity verified',
+      message: `Individual donor ${user.email} successfully completed identity verification.`,
+      relatedEntityType: 'VERIFICATION',
+      relatedEntityId: user._id,
+    }).catch(() => {});
 
     return res.status(200).json({
       success: true,

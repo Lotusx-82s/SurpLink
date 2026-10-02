@@ -7,6 +7,7 @@ const DonorProfile = require('../models/DonorProfile');
 const RecipientProfile = require('../models/RecipientProfile');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
+const notificationService = require('../services/notificationService');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 const { uploadFoodImage } = require('../services/cloudinaryService');
@@ -774,6 +775,14 @@ router.post('/', requireAuth, requireRole('DONOR'), async (req, res) => {
       status: 'AVAILABLE',
     });
 
+    // Real event notification dispatch
+    notificationService.notifyDonationPosted(newDonation, req.user._id).catch((err) => {
+      console.error('Failed to dispatch donor notification:', err.message);
+    });
+    notificationService.notifySuitableFoodAvailable(newDonation).catch((err) => {
+      console.error('Failed to dispatch recipient discovery notification:', err.message);
+    });
+
     return res.status(201).json({
       success: true,
       message: 'Surplus food listing published successfully.',
@@ -1007,17 +1016,16 @@ router.delete('/:id', requireAuth, requireRole('DONOR'), async (req, res) => {
       await donation.save();
 
       if (donation.claimedBy) {
-        try {
-          await Notification.create({
-            recipientId: donation.claimedBy,
-            title: 'Food Donation Cancelled',
-            message: `The surplus food listing "${donation.foodName}" was cancelled by the donor.`,
-            type: 'DONATION_CANCELLED',
-            relatedId: donation._id,
-          });
-        } catch (notifErr) {
+        notificationService.createNotification({
+          userId: donation.claimedBy,
+          title: 'Donation cancelled',
+          message: `The surplus food listing "${donation.foodName}" was cancelled by the donor.`,
+          type: 'DONATION_CANCELLED',
+          relatedEntityType: 'DONATION',
+          relatedEntityId: donation._id,
+        }).catch((notifErr) => {
           console.error('Failed to dispatch cancellation notification:', notifErr.message);
-        }
+        });
       }
 
       return res.status(200).json({

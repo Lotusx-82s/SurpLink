@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import EmptyState from './EmptyState';
 
@@ -143,6 +144,35 @@ export default function NotificationsDropdown() {
                 </div>
               ))
             )}
+          </div>
+
+          <div className="p-2.5 bg-gray-50 border-t border-gray-100 flex justify-between items-center text-xs">
+            {unreadCount > 0 ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await axios.patch('/api/notifications/read-all');
+                    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+                  } catch (e) {
+                    console.error('Failed to mark all read:', e);
+                  }
+                }}
+                className="text-[11px] text-[#047857] hover:underline font-semibold"
+              >
+                Mark all as read
+              </button>
+            ) : (
+              <span className="text-[11px] text-gray-400">All caught up</span>
+            )}
+
+            <Link
+              to="/notifications"
+              onClick={() => setIsOpen(false)}
+              className="text-[11px] text-gray-700 hover:text-[#047857] font-semibold hover:underline"
+            >
+              View all &rarr;
+            </Link>
           </div>
         </div>
       )}

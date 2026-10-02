@@ -5,6 +5,7 @@ const Claim = require('../models/Claim');
 const Checklist = require('../models/Checklist');
 const CollectionRecord = require('../models/CollectionRecord');
 const Notification = require('../models/Notification');
+const notificationService = require('../services/notificationService');
 const { requireAuth } = require('../middleware/auth');
 
 // POST /api/collections/verify-checklist
@@ -159,21 +160,14 @@ router.post('/confirm-qr', requireAuth, async (req, res) => {
       status: targetDonationStatus,
     });
 
-    // 9. Dual Notifications
-    await Notification.create({
-      userId: claim.donorId._id,
-      title: 'Collection Confirmed',
-      message: `Surplus food "${claim.donationId.foodName}" has been successfully handed over and verified via secure QR code.`,
-      type: 'COLLECTION_CONFIRMED',
-      relatedEntityId: claim.donationId._id,
-    });
-
-    await Notification.create({
-      userId: claim.recipientId._id,
-      title: 'Collection Completed',
-      message: `Representative ${claim.representative?.fullName || 'Representative'} successfully completed pickup of "${claim.donationId.foodName}".`,
-      type: 'COLLECTION_CONFIRMED',
-      relatedEntityId: claim.donationId._id,
+    // 9. Dual Real Notifications for Collection Completion
+    notificationService.notifyCollectionConfirmed(
+      claim,
+      claim.donationId,
+      collectionRecord,
+      claim.representative?.fullName
+    ).catch((err) => {
+      console.error('Failed to dispatch collection confirmed notifications:', err.message);
     });
 
     return res.status(200).json({
