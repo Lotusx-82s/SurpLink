@@ -10,9 +10,8 @@ const connectDB = async () => {
   }
 
   const uri = process.env.MONGODB_URI;
-  if (!uri || uri.includes('<username>')) {
-    console.warn('⚠️ MONGODB_URI contains placeholder credentials or is undefined. Please configure your MongoDB Atlas connection in backend/.env.');
-    return;
+  if (!uri || uri.includes('<username>') || uri.includes('<password>')) {
+    throw new Error('MONGODB_URI is missing or still contains <username> or <password> placeholders.');
   }
 
   try {
@@ -25,6 +24,7 @@ const connectDB = async () => {
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
   } catch (error) {
     console.error(`❌ MongoDB Connection Error: ${error.message}`);
+    throw error;
   }
 };
 
