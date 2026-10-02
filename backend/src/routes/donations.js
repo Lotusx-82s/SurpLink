@@ -10,7 +10,7 @@ const Notification = require('../models/Notification');
 const notificationService = require('../services/notificationService');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
-const { uploadFoodImage } = require('../services/cloudinaryService');
+const { uploadFoodImage, deleteFoodImage, isValidFoodImageUrl } = require('../services/cloudinaryService');
 
 // Multer in-memory storage for handling image uploads
 const upload = multer({
@@ -181,7 +181,12 @@ router.post('/upload-image', requireAuth, requireRole('DONOR'), (req, res) => {
       });
     } catch (uploadError) {
       console.error('Image upload failed:', uploadError);
-      return res.status(502).json({
+      const isClientError =
+        uploadError.message &&
+        (uploadError.message.includes('Invalid') ||
+          uploadError.message.includes('exceeds') ||
+          uploadError.message.includes('provided'));
+      return res.status(isClientError ? 400 : 502).json({
         message: uploadError.message || 'Failed to upload image to storage service.',
       });
     }
@@ -648,6 +653,13 @@ router.post('/', requireAuth, requireRole('DONOR'), async (req, res) => {
       return res.status(400).json({ message: 'Food item name is required.' });
     }
 
+    // Validate foodImageUrl authenticity if supplied
+    if (foodImageUrl && !isValidFoodImageUrl(foodImageUrl)) {
+      return res.status(400).json({
+        message: 'Invalid food image URL. Food images must be securely uploaded through FoodLink.',
+      });
+    }
+
     if (!foodType || !['Veg', 'Non-veg'].includes(foodType)) {
       return res.status(400).json({ message: 'Food type must be Veg or Non-veg.' });
     }
@@ -898,12 +910,26 @@ router.put('/:id', requireAuth, requireRole('DONOR'), async (req, res) => {
       donation.specialInstructions = specialInstructions.trim();
     }
 
-    if (foodImageUrl !== undefined) {
-      donation.foodImageUrl = foodImageUrl;
+    // Validate foodImageUrl authenticity if supplied
+    if (foodImageUrl !== undefined && foodImageUrl !== null && !isValidFoodImageUrl(foodImageUrl)) {
+      return res.status(400).json({
+        message: 'Invalid food image URL. Food images must be securely uploaded through FoodLink.',
+      });
     }
 
     if (foodImagePublicId !== undefined) {
-      donation.foodImagePublicId = foodImagePublicId;
+      const oldPublicId = donation.foodImagePublicId;
+      // If the image was replaced or removed, clean up old asset from Cloudinary
+      if (oldPublicId && oldPublicId !== foodImagePublicId) {
+        deleteFoodImage(oldPublicId).catch((delErr) => {
+          console.warn('Failed to clean up replaced Cloudinary image:', delErr?.message);
+        });
+      }
+      donation.foodImagePublicId = foodImagePublicId || null;
+    }
+
+    if (foodImageUrl !== undefined) {
+      donation.foodImageUrl = foodImageUrl || null;
     }
 
     // Validate dates if any date/time field is provided
@@ -1036,7 +1062,15 @@ router.delete('/:id', requireAuth, requireRole('DONOR'), async (req, res) => {
     }
 
     // If AVAILABLE or EXPIRED or CANCELLED, delete the document
+    const imagePublicIdToDelete = donation.foodImagePublicId;
     await Donation.findByIdAndDelete(donation._id);
+
+    // Clean up associated Cloudinary image asset
+    if (imagePublicIdToDelete) {
+      deleteFoodImage(imagePublicIdToDelete).catch((delErr) => {
+        console.warn('Failed to clean up Cloudinary asset on donation deletion:', delErr?.message);
+      });
+    }
 
     return res.status(200).json({
       success: true,

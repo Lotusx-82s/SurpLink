@@ -1,8 +1,10 @@
 import React, { useState, useRef } from 'react';
 import axios from 'axios';
+import PropTypes from 'prop-types';
 import Button from './Button';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
+const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
 const MAX_SIZE_MB = 5;
 const MAX_SIZE_BYTES = MAX_SIZE_MB * 1024 * 1024;
 
@@ -17,15 +19,24 @@ export default function ImageUpload({ value, onChange, onClear, disabled = false
 
     setError('');
 
-    // Format validation
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      setError('Invalid image format. Please select a JPG, PNG, or WEBP image.');
+    // 1. Extension validation
+    const fileName = (file.name || '').toLowerCase();
+    const ext = fileName.slice(fileName.lastIndexOf('.'));
+    if (!ext || !ALLOWED_EXTENSIONS.includes(ext)) {
+      setError('Invalid file extension. Please select a .jpg, .jpeg, .png, or .webp image.');
       return;
     }
 
-    // Size validation
+    // 2. MIME type validation
+    if (!ALLOWED_TYPES.includes(file.type.toLowerCase())) {
+      setError('Invalid image format. Allowed formats: JPG, PNG, WEBP.');
+      return;
+    }
+
+    // 3. Size validation
     if (file.size > MAX_SIZE_BYTES) {
-      setError(`Image file is too large (${(file.size / (1024 * 1024)).toFixed(1)}MB). Maximum allowed size is ${MAX_SIZE_MB}MB.`);
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      setError(`Image file size (${sizeMb}MB) exceeds maximum limit of ${MAX_SIZE_MB}MB.`);
       return;
     }
 
@@ -45,11 +56,14 @@ export default function ImageUpload({ value, onChange, onClear, disabled = false
           publicId: res.data.publicId || null,
         });
       } else {
-        setError('Upload succeeded but no image URL was returned.');
+        setError('Upload completed but secure URL was not returned.');
       }
     } catch (err) {
       console.error('Image upload failed:', err);
-      setError(err.response?.data?.message || 'Failed to upload image. Please try again.');
+      const errMsg =
+        err.response?.data?.message ||
+        'Failed to upload image to Cloudinary. Please verify your network and try again.';
+      setError(errMsg);
     } finally {
       setUploading(false);
       if (fileInputRef.current) {
@@ -85,7 +99,7 @@ export default function ImageUpload({ value, onChange, onClear, disabled = false
     <div className="space-y-2">
       <div className="flex justify-between items-center">
         <label className="block text-xs font-semibold text-[#1F2924]">
-          Food Photo (Cloudinary)
+          Food Photo (Optional)
         </label>
         <span className="text-[11px] text-[#68736D]">JPG, PNG, or WEBP (Max 5MB)</span>
       </div>
@@ -100,26 +114,47 @@ export default function ImageUpload({ value, onChange, onClear, disabled = false
       />
 
       {error && (
-        <div className="text-xs text-[#C94C4C] bg-red-50 p-2.5 rounded border border-red-200">
-          {error}
+        <div className="flex items-start justify-between gap-2 text-xs text-[#C94C4C] bg-red-50 p-2.5 rounded-lg border border-red-200">
+          <div className="flex items-center gap-1.5">
+            <svg className="w-4 h-4 flex-shrink-0 text-red-500" fill="currentColor" viewBox="0 0 20 20">
+              <path
+                fillRule="evenodd"
+                d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
+                clipRule="evenodd"
+              />
+            </svg>
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError('')}
+            className="text-red-400 hover:text-red-600 font-bold px-1"
+          >
+            ✕
+          </button>
         </div>
       )}
 
       {value ? (
-        /* Preview State */
-        <div className="p-3 bg-white border border-[#DDE3DD] rounded-lg shadow-sm flex flex-col sm:flex-row items-center gap-4">
-          <div className="relative w-full sm:w-36 h-28 bg-[#F4F8F5] rounded-md overflow-hidden border border-[#DDE3DD] flex items-center justify-center">
+        /* Preview & Successful Upload State */
+        <div className="p-3 bg-white border border-[#DDE3DD] rounded-xl shadow-sm flex flex-col sm:flex-row items-center gap-4">
+          <div className="relative w-full sm:w-36 h-28 bg-[#F4F8F5] rounded-lg overflow-hidden border border-[#DDE3DD] flex items-center justify-center flex-shrink-0">
             <img
               src={value}
-              alt="Surplus Food Preview"
+              alt="Surplus food preview"
               className="w-full h-full object-cover"
+              onError={(e) => {
+                e.target.style.display = 'none';
+              }}
             />
           </div>
-          <div className="flex-1 text-center sm:text-left space-y-1">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-[#EAF2EC] text-[#2F6B4F] border border-[#7FAF78]">
-              <span>✓</span> Cloudinary Uploaded
-            </span>
-            <p className="text-xs text-[#68736D] truncate max-w-sm">
+          <div className="flex-1 text-center sm:text-left space-y-1 w-full min-w-0">
+            <div className="flex items-center justify-center sm:justify-start gap-2">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]">
+                <span>✓</span> Cloudinary Uploaded
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 truncate max-w-sm">
               {value}
             </p>
             <div className="pt-2 flex gap-2 justify-center sm:justify-start">
@@ -150,29 +185,29 @@ export default function ImageUpload({ value, onChange, onClear, disabled = false
           onDragLeave={handleDrag}
           onDragOver={handleDrag}
           onDrop={handleDrop}
-          onClick={() => !uploading && fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
+          onClick={() => !uploading && !disabled && fileInputRef.current?.click()}
+          className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
             dragActive
-              ? 'border-[#2F6B4F] bg-[#EAF2EC]'
-              : 'border-[#DDE3DD] bg-[#FAFCFA] hover:border-[#7FAF78] hover:bg-[#F4F8F5]'
-          }`}
+              ? 'border-emerald-600 bg-emerald-50'
+              : 'border-slate-300 bg-slate-50/50 hover:border-emerald-500 hover:bg-emerald-50/30'
+          } ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
         >
           {uploading ? (
             <div className="py-2 space-y-2">
-              <div className="w-8 h-8 border-3 border-[#2F6B4F] border-t-transparent rounded-full animate-spin mx-auto" />
-              <p className="text-xs font-semibold text-[#2F6B4F]">Uploading to Cloudinary storage...</p>
-              <p className="text-[11px] text-[#68736D]">Optimizing image and securing URL</p>
+              <div className="w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin mx-auto" />
+              <p className="text-xs font-semibold text-emerald-800">Uploading to Cloudinary storage...</p>
+              <p className="text-[11px] text-slate-500">Validating image file signature and securing URL</p>
             </div>
           ) : (
             <div className="space-y-2">
-              <div className="w-10 h-10 rounded-full bg-[#EAF2EC] text-[#2F6B4F] flex items-center justify-center text-lg mx-auto">
+              <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg mx-auto">
                 📷
               </div>
-              <div className="text-xs text-[#1F2924]">
-                <span className="font-semibold text-[#2F6B4F]">Click to upload</span> or drag and drop food photo
+              <div className="text-xs text-[#0F172A]">
+                <span className="font-semibold text-emerald-700">Click to upload</span> or drag and drop food photo
               </div>
-              <p className="text-[11px] text-[#68736D]">
-                Clear photos help recipient organizations evaluate storage and portion needs quickly.
+              <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
+                Photos help recipient organizations evaluate storage containers and portion sizes accurately.
               </p>
             </div>
           )}
@@ -181,3 +216,10 @@ export default function ImageUpload({ value, onChange, onClear, disabled = false
     </div>
   );
 }
+
+ImageUpload.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+  onClear: PropTypes.func.isRequired,
+  disabled: PropTypes.bool,
+};

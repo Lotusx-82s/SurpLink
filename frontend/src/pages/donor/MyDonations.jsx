@@ -8,6 +8,7 @@ import Input from '../../components/Input';
 import Select from '../../components/Select';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
+import ImageUpload from '../../components/ImageUpload';
 
 const FOOD_CATEGORIES = [
   { value: 'Cooked Meals', label: 'Cooked Meals' },
@@ -52,6 +53,8 @@ export default function MyDonations() {
   const [editUnit, setEditUnit] = useState('servings');
   const [editDescription, setEditDescription] = useState('');
   const [editSpecialInstructions, setEditSpecialInstructions] = useState('');
+  const [editFoodImageUrl, setEditFoodImageUrl] = useState('');
+  const [editFoodImagePublicId, setEditFoodImagePublicId] = useState('');
   const [editLoading, setEditLoading] = useState(false);
   const [editError, setEditError] = useState('');
 
@@ -93,6 +96,8 @@ export default function MyDonations() {
     setEditUnit(item.unit || 'servings');
     setEditDescription(item.description || '');
     setEditSpecialInstructions(item.specialInstructions || '');
+    setEditFoodImageUrl(item.foodImageUrl || '');
+    setEditFoodImagePublicId(item.foodImagePublicId || '');
     setEditError('');
   };
 
@@ -113,6 +118,8 @@ export default function MyDonations() {
         unit: editUnit,
         description: editDescription.trim(),
         specialInstructions: editSpecialInstructions.trim(),
+        foodImageUrl: editFoodImageUrl || null,
+        foodImagePublicId: editFoodImagePublicId || null,
       });
 
       setActionMsg(`Listing "${editFoodName}" updated successfully.`);
@@ -665,6 +672,21 @@ export default function MyDonations() {
                   value={editSpecialInstructions}
                   onChange={(e) => setEditSpecialInstructions(e.target.value)}
                   className="block w-full rounded-md border border-[#DDE3DD] bg-white px-3 py-2 text-sm text-[#1F2924] focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
+                />
+              </div>
+
+              <div>
+                <ImageUpload
+                  value={editFoodImageUrl}
+                  onChange={({ imageUrl, publicId }) => {
+                    setEditFoodImageUrl(imageUrl);
+                    setEditFoodImagePublicId(publicId);
+                  }}
+                  onClear={() => {
+                    setEditFoodImageUrl('');
+                    setEditFoodImagePublicId('');
+                  }}
+                  disabled={editLoading}
                 />
               </div>
 
