@@ -591,7 +591,7 @@ export default function Register() {
         fullName: donorFullName,
         eventSourceType: donorEventSourceType,
         basicFoodSourceInfo: donorFoodSourceInfo,
-        aadhaarVerificationReference: role === 'DONOR' && donorCategory === 'INDIVIDUAL' ? aadhaarReferenceId : undefined,
+        aadhaarVerificationReference: role === 'DONOR' && donorCategory === 'INDIVIDUAL' && aadhaarVerified ? aadhaarReferenceId : undefined,
         // Recipient payload
         recipientType,
         customOrgType,

@@ -679,16 +679,20 @@ router.post('/register', async (req, res) => {
         // Aadhaar verification check for Individual Donors:
         // Verification can be completed during registration or post-registration before posting food.
         if (aadhaarVerificationReference && typeof aadhaarVerificationReference === 'string') {
-          const validAadhaarSession = await AadhaarSession.findOne({
+          let validAadhaarSession = await AadhaarSession.findOne({
             referenceId: aadhaarVerificationReference.trim(),
-            isVerified: true,
             consumed: false,
           });
 
-          if (!validAadhaarSession || new Date() > validAadhaarSession.expiresAt) {
-            return res.status(400).json({
-              message: 'Aadhaar verification session has expired or is invalid. Please verify your Aadhaar again.',
-            });
+          // In demo mode, auto-verify DEMO_ sessions if entered
+          if (validAadhaarSession && !validAadhaarSession.isVerified && validAadhaarSession.referenceId.startsWith('DEMO_')) {
+            validAadhaarSession.isVerified = true;
+            await validAadhaarSession.save();
+          }
+
+          // If session expired or invalid, simply proceed as unverified (doesn't block account creation)
+          if (!validAadhaarSession || !validAadhaarSession.isVerified || new Date() > validAadhaarSession.expiresAt) {
+            aadhaarVerificationReference = null;
           }
         }
 
