@@ -92,9 +92,9 @@ const DonorProfileSchema = new mongoose.Schema(
     },
     verificationStatus: {
       type: String,
-      enum: ['NOT_REQUIRED', 'PENDING', 'VERIFIED', 'REJECTED'],
+      enum: ['NOT_REQUIRED', 'NOT_STARTED', 'PENDING', 'VERIFIED', 'FAILED', 'EXPIRED'],
       default: function () {
-        return this.donorCategory === 'INDIVIDUAL' ? 'PENDING' : 'NOT_REQUIRED';
+        return this.donorCategory === 'INDIVIDUAL' ? 'NOT_STARTED' : 'NOT_REQUIRED';
       },
     },
     verificationReference: {

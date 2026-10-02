@@ -136,6 +136,28 @@ export function AuthProvider({ children }) {
     return res.data;
   };
 
+  const refreshUser = async () => {
+    try {
+      const res = await axios.get("/api/auth/me");
+      if (res.data && res.data.user) {
+        setUser(res.data.user);
+        const stored = localStorage.getItem("foodlink_token");
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored);
+            localStorage.setItem("foodlink_token", JSON.stringify({ ...parsed, user: res.data.user }));
+          } catch (e) {
+            // Ignore parse errors
+          }
+        }
+        return res.data.user;
+      }
+    } catch (err) {
+      console.error("Failed to refresh user:", err);
+    }
+    return null;
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -145,6 +167,7 @@ export function AuthProvider({ children }) {
         login,
         logout,
         register,
+        refreshUser,
         getRoleDashboard,
       }}
     >

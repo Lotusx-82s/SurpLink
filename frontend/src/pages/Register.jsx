@@ -229,6 +229,7 @@ export default function Register() {
 
   // Real Aadhaar OTP State (Individual Donor only)
   const [aadhaarRaw, setAadhaarRaw] = useState('');
+  const [aadhaarConsent, setAadhaarConsent] = useState(false);
   const [aadhaarReferenceId, setAadhaarReferenceId] = useState('');
   const [aadhaarMaskedMobile, setAadhaarMaskedMobile] = useState('');
   const [aadhaarOtpCode, setAadhaarOtpCode] = useState('');
@@ -262,6 +263,10 @@ export default function Register() {
   const formattedAadhaarDisplay = aadhaarRaw.replace(/(\d{4})(?=\d)/g, '$1 ');
 
   const handleSendAadhaarOtp = async () => {
+    if (!aadhaarConsent) {
+      setAadhaarError('Please check the consent box to proceed with identity verification.');
+      return;
+    }
     if (!aadhaarRaw || aadhaarRaw.length !== 12) {
       setAadhaarError('Please enter exactly 12 digits for your Aadhaar number.');
       return;
@@ -278,6 +283,7 @@ export default function Register() {
     try {
       const res = await axios.post('/api/auth/aadhaar/send-otp', {
         aadhaarNumber: aadhaarRaw,
+        consentGiven: true,
       });
       setAadhaarReferenceId(res.data.referenceId);
       setAadhaarMaskedMobile(res.data.maskedMobile || '');
@@ -285,7 +291,13 @@ export default function Register() {
       setAadhaarCooldown(60);
       setAadhaarSuccessMsg(res.data.message || 'Verification OTP sent to mobile linked with Aadhaar.');
     } catch (err) {
-      setAadhaarError(err.response?.data?.message || 'Failed to dispatch Aadhaar OTP. Please try again.');
+      const status = err.response?.status;
+      const msg = err.response?.data?.message;
+      if (status === 503 || msg === 'Aadhaar verification service is not configured.') {
+        setAadhaarError('Aadhaar verification service is not configured.');
+      } else {
+        setAadhaarError(msg || 'Failed to dispatch Aadhaar OTP. Please try again.');
+      }
     } finally {
       setAadhaarLoading(false);
     }
@@ -320,6 +332,7 @@ export default function Register() {
 
   const handleResetAadhaar = () => {
     setAadhaarRaw('');
+    setAadhaarConsent(false);
     setAadhaarReferenceId('');
     setAadhaarMaskedMobile('');
     setAadhaarOtpCode('');
@@ -391,10 +404,6 @@ export default function Register() {
         }
         if (!donorFoodSourceInfo.trim()) {
           setFormError('Basic food source information is required.');
-          return;
-        }
-        if (!aadhaarVerified || !aadhaarReferenceId) {
-          setFormError('Aadhaar verification is required for Individual Donors. Please complete Aadhaar verification with the OTP code first.');
           return;
         }
       }
@@ -930,10 +939,10 @@ export default function Register() {
                       <div className="flex items-center justify-between">
                         <div>
                           <label className="block text-sm font-semibold text-[#1F2924]">
-                            Aadhaar Verification <span className="text-[#C94C4C]">*</span>
+                            Aadhaar Verification (Identity Verification)
                           </label>
                           <p className="text-xs text-[#68736D] mt-0.5">
-                            Individual donors must complete real Aadhaar OTP verification to establish food safety trust.
+                            Individual donors must complete real Aadhaar OTP verification to establish food safety trust. You may verify now or complete it anytime from your dashboard before posting surplus food.
                           </p>
                         </div>
                         {aadhaarVerified && (
@@ -968,6 +977,24 @@ export default function Register() {
                       ) : (
                         /* UNVERIFIED / PENDING OTP STATE */
                         <div className="space-y-3">
+                          {/* Consent agreement */}
+                          <div className="p-3 bg-[#F4F8F5] border border-[#DDE3DD] rounded-md">
+                            <label className="flex items-start gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={aadhaarConsent}
+                                onChange={(e) => {
+                                  setAadhaarConsent(e.target.checked);
+                                  setAadhaarError('');
+                                }}
+                                className="mt-0.5 h-4 w-4 text-[#2F6B4F] border-[#DDE3DD] rounded focus:ring-[#2F6B4F]"
+                              />
+                              <span className="text-xs text-[#1F2924] leading-relaxed">
+                                I consent to verify my identity via OTP using my 12-digit Aadhaar number for food donation eligibility on FoodLink. I acknowledge that my raw 12-digit Aadhaar number will never be permanently stored or shared.
+                              </span>
+                            </label>
+                          </div>
+
                           <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
                             <div className="flex-1">
                               <label htmlFor="aadhaarNumber" className="block text-xs font-medium text-[#475569] mb-1">
@@ -988,7 +1015,7 @@ export default function Register() {
                             <Button
                               type="button"
                               onClick={handleSendAadhaarOtp}
-                              disabled={aadhaarLoading || aadhaarRaw.length !== 12 || (aadhaarOtpSent && aadhaarCooldown > 0)}
+                              disabled={aadhaarLoading || !aadhaarConsent || aadhaarRaw.length !== 12 || (aadhaarOtpSent && aadhaarCooldown > 0)}
                               className="whitespace-nowrap sm:w-auto h-[38px] px-4 text-xs font-medium"
                             >
                               {aadhaarLoading

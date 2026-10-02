@@ -11,8 +11,26 @@ const RecipientProfile = require('../models/RecipientProfile');
 const Otp = require('../models/Otp');
 const AadhaarSession = require('../models/AadhaarSession');
 const aadhaarService = require('../services/aadhaarService');
+const AuditLog = require('../models/AuditLog');
 const { sendOtpEmail } = require('../services/emailService');
 const { requireAuth } = require('../middleware/auth');
+
+// Optional auth helper for endpoints supporting both pre-registration and authenticated user sessions
+const optionalAuth = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    try {
+      const token = authHeader.split(' ')[1];
+      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'foodlink_dev_fallback_secret');
+      const user = await User.findById(decoded.userId);
+      if (user) req.user = user;
+    } catch (e) {
+      // Non-blocking for optional auth
+    }
+  }
+  next();
+};
+
 
 // Brute-force protection: Rate limiters
 const loginLimiter = rateLimit({
@@ -225,11 +243,17 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
 // ==========================================
 // 2a. POST /api/auth/aadhaar/send-otp
 // ==========================================
-router.post('/aadhaar/send-otp', aadhaarSendLimiter, async (req, res) => {
+router.post('/aadhaar/send-otp', optionalAuth, aadhaarSendLimiter, async (req, res) => {
   try {
-    const { aadhaarNumber } = req.body;
+    const { aadhaarNumber, consentGiven } = req.body;
     if (!aadhaarNumber) {
       return res.status(400).json({ message: 'Aadhaar number is required.' });
+    }
+
+    if (!consentGiven) {
+      return res.status(400).json({
+        message: 'User consent is required before initiating identity verification. Identity verification is required for Individual Donor accounts before posting food, according to the application’s verification policy.',
+      });
     }
 
     const cleanAadhaar = aadhaarNumber.toString().replace(/\s+/g, '');
@@ -266,8 +290,10 @@ router.post('/aadhaar/send-otp', aadhaarSendLimiter, async (req, res) => {
 
     // Create session record (10 minute expiry)
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
-    await AadhaarSession.create({
+    const session = await AadhaarSession.create({
       referenceId: providerResult.referenceId,
+      userId: req.user ? req.user._id : null,
+      consentGiven: true,
       hashedAadhaar,
       last4: cleanAadhaar.slice(-4),
       maskedMobile: providerResult.maskedMobile,
@@ -278,6 +304,31 @@ router.post('/aadhaar/send-otp', aadhaarSendLimiter, async (req, res) => {
       consumed: false,
     });
 
+    if (req.user && req.user.role === 'DONOR') {
+      await DonorProfile.findOneAndUpdate(
+        { userId: req.user._id, donorCategory: 'INDIVIDUAL' },
+        { verificationStatus: 'PENDING' }
+      );
+    }
+
+    // Audit log (Zero sensitive Aadhaar numbers logged)
+    try {
+      await AuditLog.create({
+        userId: req.user ? req.user._id : null,
+        action: 'AADHAAR_OTP_REQUESTED',
+        ipAddress: req.ip || req.connection?.remoteAddress,
+        userAgent: req.headers['user-agent'] || '',
+        details: {
+          referenceId: providerResult.referenceId,
+          consentGiven: true,
+          maskedMobile: providerResult.maskedMobile,
+          timestamp: new Date(),
+        },
+      });
+    } catch (auditErr) {
+      console.error('Audit log error:', auditErr.message);
+    }
+
     return res.status(200).json({
       success: true,
       referenceId: providerResult.referenceId,
@@ -287,7 +338,7 @@ router.post('/aadhaar/send-otp', aadhaarSendLimiter, async (req, res) => {
   } catch (error) {
     if (error.code === 'PROVIDER_UNCONFIGURED') {
       return res.status(503).json({
-        message: 'Aadhaar verification service is currently not configured on this server. Please contact support.',
+        message: 'Aadhaar verification service is not configured.',
       });
     }
     if (error.code === 'INVALID_AADHAAR') {
@@ -305,7 +356,7 @@ router.post('/aadhaar/send-otp', aadhaarSendLimiter, async (req, res) => {
 // ==========================================
 // 2b. POST /api/auth/aadhaar/verify-otp
 // ==========================================
-router.post('/aadhaar/verify-otp', aadhaarVerifyLimiter, async (req, res) => {
+router.post('/aadhaar/verify-otp', optionalAuth, aadhaarVerifyLimiter, async (req, res) => {
   try {
     const { referenceId, otp } = req.body;
     if (!referenceId || !otp) {
@@ -323,6 +374,12 @@ router.post('/aadhaar/verify-otp', aadhaarVerifyLimiter, async (req, res) => {
     }
 
     if (new Date() > session.expiresAt) {
+      if (req.user && req.user.role === 'DONOR') {
+        await DonorProfile.findOneAndUpdate(
+          { userId: req.user._id, donorCategory: 'INDIVIDUAL' },
+          { verificationStatus: 'EXPIRED' }
+        );
+      }
       return res.status(400).json({ message: 'This OTP has expired. Please request a new OTP.' });
     }
 
@@ -333,14 +390,53 @@ router.post('/aadhaar/verify-otp', aadhaarVerifyLimiter, async (req, res) => {
     try {
       await aadhaarService.verifyOtp(referenceId, cleanOtp);
       session.isVerified = true;
+      session.consumed = true;
       await session.save();
+
+      let updatedProfile = null;
+      const targetUserId = req.user ? req.user._id : session.userId;
+      if (targetUserId) {
+        updatedProfile = await DonorProfile.findOneAndUpdate(
+          { userId: targetUserId, donorCategory: 'INDIVIDUAL' },
+          {
+            aadhaarVerified: true,
+            verificationStatus: 'VERIFIED',
+            verificationReference: session.referenceId,
+            verificationTimestamp: new Date(),
+          },
+          { new: true }
+        );
+        await User.findByIdAndUpdate(targetUserId, {
+          aadhaarVerified: true,
+          aadhaarVerificationReference: session.referenceId,
+        });
+      }
+
+      // Audit log success
+      try {
+        await AuditLog.create({
+          userId: targetUserId,
+          action: 'AADHAAR_VERIFICATION_SUCCESS',
+          ipAddress: req.ip || req.connection?.remoteAddress,
+          userAgent: req.headers['user-agent'] || '',
+          details: {
+            referenceId: session.referenceId,
+            verificationStatus: 'VERIFIED',
+            verificationTimestamp: new Date(),
+          },
+        });
+      } catch (auditErr) {
+        console.error('Audit log error:', auditErr.message);
+      }
 
       return res.status(200).json({
         success: true,
         message: 'Aadhaar verified successfully.',
+        verificationStatus: 'VERIFIED',
         referenceId: session.referenceId,
         last4: session.last4,
         maskedMobile: session.maskedMobile,
+        profile: updatedProfile,
       });
     } catch (verifyErr) {
       session.attempts += 1;
@@ -351,6 +447,43 @@ router.post('/aadhaar/verify-otp', aadhaarVerifyLimiter, async (req, res) => {
         ? ` (${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining)`
         : ' (Maximum attempts reached. Please request a new OTP)';
 
+      const targetUserId = req.user ? req.user._id : session.userId;
+
+      if (session.attempts >= session.maxAttempts) {
+        if (targetUserId) {
+          await DonorProfile.findOneAndUpdate(
+            { userId: targetUserId, donorCategory: 'INDIVIDUAL' },
+            { verificationStatus: 'FAILED' }
+          );
+        }
+        try {
+          await AuditLog.create({
+            userId: targetUserId,
+            action: 'AADHAAR_VERIFICATION_FAILED',
+            ipAddress: req.ip || req.connection?.remoteAddress,
+            userAgent: req.headers['user-agent'] || '',
+            details: {
+              referenceId: session.referenceId,
+              attempts: session.attempts,
+              verificationStatus: 'FAILED',
+            },
+          });
+        } catch (auditErr) {}
+      } else {
+        try {
+          await AuditLog.create({
+            userId: targetUserId,
+            action: 'AADHAAR_VERIFICATION_ATTEMPT_FAILED',
+            ipAddress: req.ip || req.connection?.remoteAddress,
+            userAgent: req.headers['user-agent'] || '',
+            details: {
+              referenceId: session.referenceId,
+              attempts: session.attempts,
+            },
+          });
+        } catch (auditErr) {}
+      }
+
       if (verifyErr.code === 'EXPIRED_OTP') {
         return res.status(400).json({ message: 'This OTP has expired. Please request a new OTP.' });
       }
@@ -360,7 +493,7 @@ router.post('/aadhaar/verify-otp', aadhaarVerifyLimiter, async (req, res) => {
     }
   } catch (error) {
     if (error.code === 'PROVIDER_UNCONFIGURED') {
-      return res.status(503).json({ message: 'Aadhaar verification service is currently not configured.' });
+      return res.status(503).json({ message: 'Aadhaar verification service is not configured.' });
     }
     return res.status(500).json({ message: 'Failed to verify Aadhaar OTP. Please try again.' });
   }
@@ -513,23 +646,20 @@ router.post('/register', async (req, res) => {
           return res.status(400).json({ message: 'City and State are required for individual donor address.' });
         }
 
-        // Aadhaar verification check: strictly mandatory for Individual Donors
-        if (!aadhaarVerificationReference || typeof aadhaarVerificationReference !== 'string') {
-          return res.status(400).json({
-            message: 'Aadhaar verification is required for Individual Donors. Please verify your Aadhaar with the OTP code first.',
+        // Aadhaar verification check for Individual Donors:
+        // Verification can be completed during registration or post-registration before posting food.
+        if (aadhaarVerificationReference && typeof aadhaarVerificationReference === 'string') {
+          const validAadhaarSession = await AadhaarSession.findOne({
+            referenceId: aadhaarVerificationReference.trim(),
+            isVerified: true,
+            consumed: false,
           });
-        }
 
-        const validAadhaarSession = await AadhaarSession.findOne({
-          referenceId: aadhaarVerificationReference.trim(),
-          isVerified: true,
-          consumed: false,
-        });
-
-        if (!validAadhaarSession || new Date() > validAadhaarSession.expiresAt) {
-          return res.status(400).json({
-            message: 'Aadhaar verification session has expired or is invalid. Please verify your Aadhaar again.',
-          });
+          if (!validAadhaarSession || new Date() > validAadhaarSession.expiresAt) {
+            return res.status(400).json({
+              message: 'Aadhaar verification session has expired or is invalid. Please verify your Aadhaar again.',
+            });
+          }
         }
 
         primaryName = fullName.trim();
@@ -664,7 +794,7 @@ router.post('/register', async (req, res) => {
 
     const isIndividualDonor = role === 'DONOR' && validatedDonorType === 'INDIVIDUAL';
     let verifiedAadhaarSession = null;
-    if (isIndividualDonor) {
+    if (isIndividualDonor && aadhaarVerificationReference && typeof aadhaarVerificationReference === 'string') {
       verifiedAadhaarSession = await AadhaarSession.findOne({
         referenceId: aadhaarVerificationReference.trim(),
         isVerified: true,
@@ -675,6 +805,8 @@ router.post('/register', async (req, res) => {
         await verifiedAadhaarSession.save();
       }
     }
+
+    const isAadhaarVerified = isIndividualDonor && Boolean(verifiedAadhaarSession);
 
     // Create User record with all required schema fields
     const newUser = await User.create({
@@ -687,9 +819,14 @@ router.post('/register', async (req, res) => {
       emailVerified: true,
       accountStatus: 'ACTIVE',
       phone: phone.trim(),
-      aadhaarVerified: isIndividualDonor,
-      aadhaarVerificationReference: isIndividualDonor && verifiedAadhaarSession ? verifiedAadhaarSession.referenceId : null,
+      aadhaarVerified: isAadhaarVerified,
+      aadhaarVerificationReference: isAadhaarVerified ? verifiedAadhaarSession.referenceId : null,
     });
+
+    if (verifiedAadhaarSession) {
+      verifiedAadhaarSession.userId = newUser._id;
+      await verifiedAadhaarSession.save();
+    }
 
     const coordinates = [
       parseFloat(longitude) || 0,
@@ -720,10 +857,13 @@ router.post('/register', async (req, res) => {
         fullName: validatedDonorType === 'INDIVIDUAL' ? fullName.trim() : '',
         eventSourceType: validatedDonorType === 'INDIVIDUAL' ? eventSourceType : null,
         basicFoodSourceInfo: validatedDonorType === 'INDIVIDUAL' ? basicFoodSourceInfo.trim() : '',
-        aadhaarVerified: isIndividualDonor,
-        verificationStatus: isIndividualDonor ? 'VERIFIED' : 'NOT_REQUIRED',
-        aadhaarVerificationReference: isIndividualDonor && verifiedAadhaarSession ? verifiedAadhaarSession.referenceId : null,
-        verificationReference: isIndividualDonor && verifiedAadhaarSession ? verifiedAadhaarSession.referenceId : null,
+        aadhaarVerified: isAadhaarVerified,
+        verificationStatus: isIndividualDonor
+          ? (isAadhaarVerified ? 'VERIFIED' : 'NOT_STARTED')
+          : 'NOT_REQUIRED',
+        verificationTimestamp: isAadhaarVerified ? new Date() : null,
+        aadhaarVerificationReference: isAadhaarVerified ? verifiedAadhaarSession.referenceId : null,
+        verificationReference: isAadhaarVerified ? verifiedAadhaarSession.referenceId : null,
         // Shared contact & location
         phone: phone.trim(),
         address: {
@@ -861,6 +1001,7 @@ router.post('/login', loginLimiter, async (req, res) => {
         recipientType: user.recipientType,
         emailVerified: user.emailVerified,
         accountStatus: user.accountStatus,
+        aadhaarVerified: user.aadhaarVerified,
         profile,
       },
     });
@@ -894,6 +1035,7 @@ router.get('/me', requireAuth, async (req, res) => {
         emailVerified: user.emailVerified,
         accountStatus: user.accountStatus,
         phone: user.phone,
+        aadhaarVerified: user.aadhaarVerified,
         profile,
       },
     });

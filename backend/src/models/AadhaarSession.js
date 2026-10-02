@@ -8,6 +8,16 @@ const AadhaarSessionSchema = new mongoose.Schema(
       unique: true,
       index: true,
     },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    consentGiven: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
     // One-way cryptographic hash of Aadhaar number - raw Aadhaar is NEVER stored
     hashedAadhaar: {
       type: String,

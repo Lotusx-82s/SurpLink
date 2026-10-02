@@ -87,8 +87,8 @@ router.post('/', requireAuth, requireRole('DONOR'), async (req, res) => {
       donorProfile.verificationStatus !== 'VERIFIED'
     ) {
       return res.status(403).json({
-        message: 'Individual donors must complete required identity verification before posting surplus food listings.',
-        verificationStatus: donorProfile.verificationStatus,
+        message: 'Complete identity verification before posting surplus food.',
+        verificationStatus: donorProfile.verificationStatus || 'NOT_STARTED',
       });
     }
 

@@ -83,9 +83,7 @@ async function generateOtp(aadhaarNumber) {
   }
 
   if (!isProviderConfigured()) {
-    const error = new Error(
-      'Aadhaar verification provider is not configured. Please set AADHAAR_PROVIDER_API_KEY and AADHAAR_PROVIDER_BASE_URL in backend environment variables.'
-    );
+    const error = new Error('Aadhaar verification service is not configured.');
     error.code = 'PROVIDER_UNCONFIGURED';
     throw error;
   }
@@ -170,7 +168,7 @@ async function verifyOtp(referenceId, otp) {
   }
 
   if (!isProviderConfigured()) {
-    const error = new Error('Aadhaar verification provider is not configured.');
+    const error = new Error('Aadhaar verification service is not configured.');
     error.code = 'PROVIDER_UNCONFIGURED';
     throw error;
   }

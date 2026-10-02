@@ -7,11 +7,21 @@ import Button from '../../components/Button';
 import Badge from '../../components/Badge';
 import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
+import IdentityVerificationModal from '../../components/IdentityVerificationModal';
 
 export default function DonorDashboard() {
   const { user } = useContext(AuthContext);
   const [donations, setDonations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
+
+  const isIndividualDonor =
+    user?.role === 'DONOR' &&
+    (user?.donorType === 'INDIVIDUAL' || user?.profile?.donorCategory === 'INDIVIDUAL');
+  const isAadhaarVerified =
+    !isIndividualDonor ||
+    user?.profile?.verificationStatus === 'VERIFIED' ||
+    user?.aadhaarVerified === true;
 
   useEffect(() => {
     axios
@@ -33,20 +43,74 @@ export default function DonorDashboard() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 pb-4 border-b border-[#DDE3DD]">
         <div>
-          <h1 className="text-2xl font-bold text-[#1F2924]">Donor Dashboard</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl font-bold text-[#1F2924]">Donor Dashboard</h1>
+            {isIndividualDonor && (
+              isAadhaarVerified ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#EAF2EC] text-[#2F6B4F] border border-[#7FAF78]">
+                  <span>✓</span> Verified Individual Donor
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-300">
+                  <span>⚠</span> Verification Pending
+                </span>
+              )
+            )}
+            {!isIndividualDonor && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-neutral-100 text-neutral-700 border border-neutral-300">
+                Certified Establishment
+              </span>
+            )}
+          </div>
           <p className="text-sm text-[#68736D] mt-1">
             Logged in as {user?.email} ({user?.profile?.organizationName || user?.profile?.fullName || 'Donor'})
           </p>
         </div>
         <div className="flex gap-2">
-          <Link to="/donor/add-food">
-            <Button variant="primary">+ List Surplus Food</Button>
-          </Link>
+          {isIndividualDonor && !isAadhaarVerified ? (
+            <Button variant="primary" onClick={() => setShowVerifyModal(true)}>
+              + List Surplus Food
+            </Button>
+          ) : (
+            <Link to="/donor/add-food">
+              <Button variant="primary">+ List Surplus Food</Button>
+            </Link>
+          )}
           <Link to="/donor/donations">
             <Button variant="secondary">View All Listings</Button>
           </Link>
         </div>
       </div>
+
+      {/* Identity Verification Warning Banner for Unverified Individual Donors */}
+      {isIndividualDonor && !isAadhaarVerified && (
+        <div className="mb-8 p-4 bg-amber-50 border border-amber-300 rounded-lg shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <span className="text-2xl leading-none">🛡️</span>
+            <div>
+              <h2 className="text-sm font-bold text-amber-900">
+                Complete identity verification before posting surplus food.
+              </h2>
+              <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                Under FoodLink's verification policy, individual donors must verify their identity using Aadhaar e-KYC before listing surplus food. This ensures recipient safety, hygiene compliance, and mutual trust.
+              </p>
+            </div>
+          </div>
+          <Button
+            variant="primary"
+            onClick={() => setShowVerifyModal(true)}
+            className="whitespace-nowrap self-start md:self-auto text-xs"
+          >
+            Verify Identity Now
+          </Button>
+        </div>
+      )}
+
+      {/* Verification Modal */}
+      <IdentityVerificationModal
+        isOpen={showVerifyModal}
+        onClose={() => setShowVerifyModal(false)}
+      />
 
       {loading ? (
         <LoadingState message="Loading your donations..." />

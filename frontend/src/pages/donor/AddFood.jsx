@@ -1,13 +1,26 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useContext } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
+import { AuthContext } from '../../context/AuthContext';
 import Card from '../../components/Card';
 import Input from '../../components/Input';
 import Select from '../../components/Select';
 import Button from '../../components/Button';
+import IdentityVerificationModal from '../../components/IdentityVerificationModal';
 
 export default function AddFood() {
   const navigate = useNavigate();
+  const { user } = useContext(AuthContext);
+
+  const isIndividualDonor =
+    user?.role === 'DONOR' &&
+    (user?.donorType === 'INDIVIDUAL' || user?.profile?.donorCategory === 'INDIVIDUAL');
+  const isAadhaarVerified =
+    !isIndividualDonor ||
+    user?.profile?.verificationStatus === 'VERIFIED' ||
+    user?.aadhaarVerified === true;
+
+  const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [foodName, setFoodName] = useState('');
   const [category, setCategory] = useState('Cooked Meals');
   const [description, setDescription] = useState('');
@@ -29,6 +42,12 @@ export default function AddFood() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (isIndividualDonor && !isAadhaarVerified) {
+      setError('Complete identity verification before posting surplus food.');
+      return;
+    }
+
     setError('');
     setLoading(true);
 
@@ -71,12 +90,53 @@ export default function AddFood() {
         </p>
       </div>
 
-      <Card>
-        {error && (
-          <div className="mb-4 p-3 bg-[#FDF0F0] border border-[#F5C2C2] text-xs font-medium text-[#C94C4C] rounded-md">
-            {error}
+      {/* Blocked state for unverified individual donors */}
+      {isIndividualDonor && !isAadhaarVerified ? (
+        <Card>
+          <div className="p-4 sm:p-6 text-center space-y-4">
+            <div className="w-16 h-16 bg-amber-100 text-amber-800 rounded-full flex items-center justify-center text-3xl mx-auto shadow-sm">
+              🛡️
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-[#1F2924]">
+                Identity Verification Required
+              </h2>
+              <p className="text-sm font-semibold text-amber-800 mt-1">
+                Complete identity verification before posting surplus food.
+              </p>
+              <p className="text-xs text-[#68736D] mt-2 max-w-md mx-auto leading-relaxed">
+                Under FoodLink's verification policy, individual donors must verify their identity using Aadhaar e-KYC before listing surplus food. This ensures recipient safety, hygiene compliance, and mutual trust.
+              </p>
+            </div>
+
+            <div className="pt-3 flex flex-col sm:flex-row justify-center gap-3">
+              <Button
+                variant="primary"
+                onClick={() => setShowVerifyModal(true)}
+                className="w-full sm:w-auto"
+              >
+                Verify Identity Now
+              </Button>
+              <Link to="/donor/dashboard">
+                <Button variant="secondary" className="w-full sm:w-auto">
+                  Return to Dashboard
+                </Button>
+              </Link>
+            </div>
           </div>
-        )}
+
+          <IdentityVerificationModal
+            isOpen={showVerifyModal}
+            onClose={() => setShowVerifyModal(false)}
+          />
+        </Card>
+      ) : (
+        <Card>
+          {error && (
+            <div className="mb-4 p-3 bg-[#FDF0F0] border border-[#F5C2C2] text-xs font-medium text-[#C94C4C] rounded-md">
+              {error}
+            </div>
+          )}
 
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -251,6 +311,7 @@ export default function AddFood() {
           </div>
         </form>
       </Card>
+      )}
     </div>
   );
 }
