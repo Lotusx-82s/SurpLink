@@ -1,21 +1,33 @@
 const cloudinary = require('cloudinary').v2;
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-  secure: true,
-});
+const clean = (val) => (typeof val === 'string' ? val.trim().replace(/^['"]|['"]$/g, '') : val);
+
+if (process.env.CLOUDINARY_URL) {
+  cloudinary.config({
+    cloudinary_url: clean(process.env.CLOUDINARY_URL),
+    secure: true,
+  });
+} else {
+  cloudinary.config({
+    cloud_name: clean(process.env.CLOUDINARY_CLOUD_NAME),
+    api_key: clean(process.env.CLOUDINARY_API_KEY),
+    api_secret: clean(process.env.CLOUDINARY_API_SECRET),
+    secure: true,
+  });
+}
 
 const isCloudinaryConfigured = () => {
-  const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env;
+  if (process.env.CLOUDINARY_URL) return true;
+  const cloudName = clean(process.env.CLOUDINARY_CLOUD_NAME);
+  const apiKey = clean(process.env.CLOUDINARY_API_KEY);
+  const apiSecret = clean(process.env.CLOUDINARY_API_SECRET);
   return Boolean(
-    CLOUDINARY_CLOUD_NAME &&
-    CLOUDINARY_CLOUD_NAME !== 'your_cloud_name' &&
-    CLOUDINARY_API_KEY &&
-    CLOUDINARY_API_KEY !== 'your_api_key' &&
-    CLOUDINARY_API_SECRET &&
-    CLOUDINARY_API_SECRET !== 'your_api_secret'
+    cloudName &&
+    cloudName !== 'your_cloud_name' &&
+    apiKey &&
+    apiKey !== 'your_api_key' &&
+    apiSecret &&
+    apiSecret !== 'your_api_secret'
   );
 };
 
