@@ -8,6 +8,7 @@ const RecipientProfile = require('../models/RecipientProfile');
 const User = require('../models/User');
 const Notification = require('../models/Notification');
 const notificationService = require('../services/notificationService');
+const realtimeSync = require('../services/realtimeSync');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 const { uploadFoodImage, deleteFoodImage, isValidFoodImageUrl } = require('../services/cloudinaryService');
@@ -796,6 +797,10 @@ router.post('/', requireAuth, requireRole('DONOR'), async (req, res) => {
       console.error('Failed to dispatch recipient discovery notification:', err.message);
     });
 
+    // Real-time synchronization broadcast
+    realtimeSync.notifyFoodPosted(newDonation._id);
+    realtimeSync.notifyNotificationUpdate();
+
     return res.status(201).json({
       success: true,
       message: 'Surplus food listing published successfully.',
@@ -1077,6 +1082,10 @@ router.delete('/:id', requireAuth, requireRole('DONOR'), async (req, res) => {
       await donation.save();
     }
 
+    // Real-time synchronization broadcast
+    realtimeSync.notifyFoodClaimed(donation._id);
+    realtimeSync.notifyNotificationUpdate();
+
     return res.status(200).json({
       success: true,
       message: 'Surplus food listing cancelled successfully.',
@@ -1109,6 +1118,10 @@ router.patch('/:id/cancel', requireAuth, requireRole('DONOR'), async (req, res) 
 
     donation.status = 'CANCELLED';
     await donation.save();
+
+    // Broadcast real-time removal
+    realtimeSync.notifyFoodClaimed(donation._id);
+    realtimeSync.notifyNotificationUpdate();
 
     return res.status(200).json({ success: true, message: 'Donation listing cancelled.', donation });
   } catch (error) {

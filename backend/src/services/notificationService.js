@@ -294,12 +294,13 @@ async function notifyVolunteerRequestAvailable(volunteerRequest, donation, recip
  * 15. RECIPIENT & DONOR: Volunteer accepted request and assigned
  */
 async function notifyVolunteerAssigned(volunteerRequest, donation, recipientUserId, donorUserId, volunteerName) {
+  const foodName = donation?.foodName || 'the surplus food';
   // Notify Recipient Organization
   await createNotification({
     userId: recipientUserId,
     type: 'VOLUNTEER_ASSIGNED',
     title: 'Volunteer assigned for collection',
-    message: `FoodLink volunteer ${volunteerName} has accepted your request to collect "${donation.foodName}". They will arrive during the pickup window.`,
+    message: `FoodLink volunteer ${volunteerName} has accepted your request to collect "${foodName}". They will arrive during the pickup window.`,
     relatedEntityType: 'VOLUNTEER_REQUEST',
     relatedEntityId: volunteerRequest._id,
   });
@@ -310,7 +311,7 @@ async function notifyVolunteerAssigned(volunteerRequest, donation, recipientUser
       userId: donorUserId,
       type: 'RECIPIENT_CLAIM_UPDATE',
       title: 'Collection mode: FoodLink Volunteer',
-      message: `The recipient organization requested volunteer assistance. FoodLink Volunteer ${volunteerName} will arrive to inspect and collect "${donation.foodName}".`,
+      message: `The recipient organization requested volunteer assistance. FoodLink Volunteer ${volunteerName} will arrive to inspect and collect "${foodName}".`,
       relatedEntityType: 'CLAIM',
       relatedEntityId: volunteerRequest.claimId,
     });

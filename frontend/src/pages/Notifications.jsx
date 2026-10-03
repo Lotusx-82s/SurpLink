@@ -7,6 +7,7 @@ import Button from '../components/Button';
 import Badge from '../components/Badge';
 import EmptyState from '../components/EmptyState';
 import LoadingState from '../components/LoadingState';
+import { useRealtimeEvent } from '../hooks/useRealtimeSync';
 
 export default function Notifications() {
   const { user } = useContext(AuthContext);
@@ -16,21 +17,30 @@ export default function Notifications() {
   const [filter, setFilter] = useState('ALL'); // 'ALL' | 'UNREAD'
   const [actionLoading, setActionLoading] = useState(false);
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = async (showLoading = false) => {
     try {
+      if (showLoading) setLoading(true);
       const res = await axios.get('/api/notifications');
       setNotifications(res.data.notifications || []);
       setUnreadCount(res.data.unreadCount || 0);
     } catch (err) {
       console.error('Failed to load notifications:', err);
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchNotifications();
+    fetchNotifications(true);
+    // Active synchronization polling (every 5 seconds)
+    const interval = setInterval(() => fetchNotifications(false), 5000);
+    return () => clearInterval(interval);
   }, []);
+
+  // Real-time synchronization event listener
+  useRealtimeEvent(['NOTIFICATION_UPDATE', 'FOOD_CLAIMED', 'VOLUNTEER_REQUEST_ACCEPTED', 'VISIBILITY_CHANGE'], () => {
+    fetchNotifications(false);
+  });
 
   const handleMarkAsRead = async (id) => {
     try {

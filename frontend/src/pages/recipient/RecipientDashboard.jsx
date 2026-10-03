@@ -10,6 +10,7 @@ import LoadingState from '../../components/LoadingState';
 import Input from '../../components/Input';
 import LocationPicker from '../../components/LocationPicker';
 import InteractiveMap from '../../components/InteractiveMap';
+import { useRealtimeEvent } from '../../hooks/useRealtimeSync';
 
 export default function RecipientDashboard() {
   const { user, refreshUser } = useContext(AuthContext);
@@ -76,7 +77,8 @@ export default function RecipientDashboard() {
     }
   };
 
-  useEffect(() => {
+  const fetchDashboardData = (showLoading = false) => {
+    if (showLoading) setLoading(true);
     Promise.all([
       axios.get('/api/claims/my').catch(() => ({ data: { claims: [] } })),
       axios.get('/api/donations/available').catch(() => ({ data: { donations: [] } })),
@@ -85,7 +87,26 @@ export default function RecipientDashboard() {
         setClaims(claimsRes.data.claims || []);
         setAvailableCount(availableRes.data.donations?.length || 0);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (showLoading) setLoading(false);
+      });
+  };
+
+  useEffect(() => {
+    fetchDashboardData(true);
+  }, []);
+
+  // Real-time synchronization
+  useRealtimeEvent(['FOOD_CLAIMED', 'FOOD_POSTED', 'VISIBILITY_CHANGE'], () => {
+    fetchDashboardData(false);
+  });
+
+  // Active synchronization polling (every 5 seconds)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchDashboardData(false);
+    }, 5000);
+    return () => clearInterval(interval);
   }, []);
 
   const pendingPickups = claims.filter((c) => ['CLAIMED', 'PICKUP_PENDING'].includes(c.status));

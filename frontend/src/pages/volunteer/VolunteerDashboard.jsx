@@ -7,6 +7,7 @@ import Badge from '../../components/Badge';
 import Button from '../../components/Button';
 import LoadingState from '../../components/LoadingState';
 import EmptyState from '../../components/EmptyState';
+import { useRealtimeEvent } from '../../hooks/useRealtimeSync';
 
 export default function VolunteerDashboard() {
   const { user } = useContext(AuthContext);
@@ -22,9 +23,9 @@ export default function VolunteerDashboard() {
   const [actionError, setActionError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async (showLoading = false) => {
     try {
-      setLoading(true);
+      if (showLoading) setLoading(true);
       setActionError('');
       const [dashRes, availRes] = await Promise.all([
         axios.get('/api/volunteer/dashboard'),
@@ -40,12 +41,33 @@ export default function VolunteerDashboard() {
       console.error('Failed to load volunteer dashboard:', err);
       setActionError(err.response?.data?.message || 'Failed to load volunteer dashboard data.');
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchDashboardData();
+    fetchDashboardData(true);
+  }, []);
+
+  // Real-time synchronization: Instantly remove volunteer request when any volunteer accepts it
+  useRealtimeEvent(
+    ['VOLUNTEER_REQUEST_ACCEPTED', 'VOLUNTEER_REQUEST_CREATED', 'VISIBILITY_CHANGE'],
+    (event) => {
+      if (event.type === 'VOLUNTEER_REQUEST_ACCEPTED' && event.requestId) {
+        // Instantly remove request from available list on all volunteers' dashboards
+        setAvailableRequests((prev) => prev.filter((r) => (r._id || r.id)?.toString() !== event.requestId.toString()));
+      } else if (event.type === 'VOLUNTEER_REQUEST_CREATED' || event.type === 'VISIBILITY_CHANGE') {
+        fetchDashboardData(false);
+      }
+    }
+  );
+
+  // Background active synchronization polling (every 5 seconds)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchDashboardData(false);
+    }, 5000);
+    return () => clearInterval(interval);
   }, []);
 
   const handleToggleAvailability = async () => {
@@ -75,9 +97,21 @@ export default function VolunteerDashboard() {
     try {
       const res = await axios.post(`/api/volunteer-requests/${requestId}/accept`);
       setActionSuccess('Assignment accepted! You are now assigned to collect this donation.');
-      fetchDashboardData();
+      // Remove immediately from available list in state
+      setAvailableRequests((prev) => prev.filter((r) => (r._id || r.id)?.toString() !== requestId.toString()));
+      fetchDashboardData(false);
     } catch (err) {
-      setActionError(err.response?.data?.message || 'Failed to accept request.');
+      const code = err.response?.data?.code;
+      if (code === 'VOLUNTEER_REQUEST_ALREADY_ACCEPTED' || err.response?.status === 409) {
+        setActionError('VOLUNTEER_REQUEST_ALREADY_ACCEPTED: This volunteer request is no longer available or was already accepted by another volunteer.');
+        // Remove immediately from available list in state
+        setAvailableRequests((prev) => prev.filter((r) => (r._id || r.id)?.toString() !== requestId.toString()));
+        setTimeout(() => {
+          fetchDashboardData(false);
+        }, 1500);
+      } else {
+        setActionError(err.response?.data?.message || 'Failed to accept request.');
+      }
     }
   };
 

@@ -10,6 +10,7 @@ import EmptyState from '../../components/EmptyState';
 import LoadingState from '../../components/LoadingState';
 import InteractiveMap from '../../components/InteractiveMap';
 import PickupRouteModal from '../../components/PickupRouteModal';
+import { useRealtimeEvent } from '../../hooks/useRealtimeSync';
 
 const FOOD_CATEGORIES = [
   'All Categories',
@@ -95,8 +96,8 @@ export default function DiscoverFood() {
     );
   };
 
-  const fetchAvailableDonations = () => {
-    setLoading(true);
+  const fetchAvailableDonations = (showLoading = true) => {
+    if (showLoading) setLoading(true);
     const params = {};
 
     if (selectedCategory && selectedCategory !== 'All Categories') {
@@ -165,11 +166,13 @@ export default function DiscoverFood() {
         console.error('Failed to load available surplus food:', err);
         setDonations([]);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (showLoading) setLoading(false);
+      });
   };
 
   useEffect(() => {
-    fetchAvailableDonations();
+    fetchAvailableDonations(true);
   }, [
     selectedCategory,
     selectedFoodType,
@@ -180,9 +183,49 @@ export default function DiscoverFood() {
     userCoords,
   ]);
 
+  // Real-time synchronization: Instantly remove claimed food when any recipient claims it
+  useRealtimeEvent(
+    ['FOOD_CLAIMED', 'FOOD_POSTED', 'VISIBILITY_CHANGE'],
+    (event) => {
+      if (event.type === 'FOOD_CLAIMED' && event.donationId) {
+        // Instantly remove food listing from state so it vanishes immediately
+        setDonations((prev) => prev.filter((d) => (d._id || d.id)?.toString() !== event.donationId.toString()));
+
+        // If the recipient currently has the claim modal open for this specific food, alert them immediately
+        if (activeDonation && (activeDonation._id || activeDonation.id)?.toString() === event.donationId.toString()) {
+          setClaimError('FOOD_ALREADY_CLAIMED: Another organization has just claimed this food listing. It is no longer available.');
+          setTimeout(() => {
+            setIsModalOpen(false);
+            setActiveDonation(null);
+          }, 2000);
+        }
+      } else if (event.type === 'FOOD_POSTED' || event.type === 'VISIBILITY_CHANGE') {
+        fetchAvailableDonations(false);
+      }
+    },
+    [activeDonation]
+  );
+
+  // Background active synchronization polling (every 5 seconds)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchAvailableDonations(false);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [
+    selectedCategory,
+    selectedFoodType,
+    selectedQuantityRange,
+    selectedRadius,
+    selectedDateFilter,
+    onlyPotentialMatches,
+    userCoords,
+    searchTerm,
+  ]);
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    fetchAvailableDonations();
+    fetchAvailableDonations(true);
   };
 
   const handleClearFilters = () => {
@@ -230,16 +273,22 @@ export default function DiscoverFood() {
       });
 
       setClaimSuccess('Food claimed successfully! Check "My Claims" for handover QR code and pickup coordination.');
+      // Remove immediately from available list in state
+      setDonations((prev) => prev.filter((d) => (d._id || d.id)?.toString() !== activeDonation._id?.toString()));
       setTimeout(() => {
         setIsModalOpen(false);
-        fetchAvailableDonations();
-      }, 2000);
+        fetchAvailableDonations(false);
+      }, 1500);
     } catch (err) {
-      if (err.response?.status === 409) {
-        setClaimError('This surplus food was just claimed by another organization or is no longer available.');
+      const code = err.response?.data?.code;
+      if (code === 'FOOD_ALREADY_CLAIMED' || err.response?.status === 409) {
+        setClaimError('FOOD_ALREADY_CLAIMED: This surplus food is no longer available or was already claimed by another organization.');
+        // Immediately remove from list in state
+        setDonations((prev) => prev.filter((d) => (d._id || d.id)?.toString() !== activeDonation._id?.toString()));
         setTimeout(() => {
-          fetchAvailableDonations();
-        }, 1500);
+          setIsModalOpen(false);
+          fetchAvailableDonations(false);
+        }, 2200);
       } else {
         setClaimError(err.response?.data?.message || 'Failed to claim surplus food. Please try again.');
       }

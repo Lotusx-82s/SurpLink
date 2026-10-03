@@ -6,7 +6,9 @@ const Claim = require('../models/Claim');
 const Donation = require('../models/Donation');
 const User = require('../models/User');
 const RecipientProfile = require('../models/RecipientProfile');
+const Notification = require('../models/Notification');
 const notificationService = require('../services/notificationService');
+const realtimeSync = require('../services/realtimeSync');
 const { requireAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 
@@ -58,7 +60,10 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(404).json({ message: 'Claim not found.' });
     }
 
-    const isAuthorized = claim.recipientId.equals(req.user._id) || req.user.role === 'ADMIN';
+    const isAuthorized =
+      (claim.recipientId?.equals
+        ? claim.recipientId.equals(req.user._id)
+        : claim.recipientId?.toString() === req.user._id?.toString()) || req.user.role === 'ADMIN';
     if (!isAuthorized) {
       return res.status(403).json({ message: 'Only the claiming recipient organization can request volunteer assistance.' });
     }
@@ -186,6 +191,10 @@ router.post('/', requireAuth, async (req, res) => {
         claim.recipientId
       ).catch((err) => console.error('Error sending no-volunteer notification:', err.message));
     }
+
+    // Real-time synchronization
+    realtimeSync.notifyVolunteerRequestCreated(volunteerRequest._id, eligibleUserIds);
+    realtimeSync.notifyNotificationUpdate(eligibleUserIds);
 
     return res.status(201).json({
       success: true,
@@ -340,7 +349,9 @@ router.post('/:id/accept', requireAuth, requireRole('VOLUNTEER'), async (req, re
 
     if (!request) {
       return res.status(409).json({
-        message: 'This volunteer request is no longer available or was already accepted by another volunteer.',
+        success: false,
+        code: 'VOLUNTEER_REQUEST_ALREADY_ACCEPTED',
+        message: 'VOLUNTEER_REQUEST_ALREADY_ACCEPTED: This volunteer request is no longer available or was already accepted by another volunteer.',
       });
     }
 
@@ -372,6 +383,18 @@ router.post('/:id/accept', requireAuth, requireRole('VOLUNTEER'), async (req, re
       ).catch((err) => console.error('Error dispatching volunteer assigned notifications:', err.message));
     }
 
+    // Remove related volunteer notifications for this request from all OTHER volunteers' dashboards
+    await Notification.deleteMany({
+      relatedEntityType: 'VOLUNTEER_REQUEST',
+      relatedEntityId: request._id,
+      type: { $in: ['VOLUNTEER_REQUEST_AVAILABLE', 'VOLUNTEER_PICKUP_PENDING'] },
+      userId: { $ne: req.user._id },
+    }).catch((err) => console.warn('Failed to clean up other volunteer notifications:', err.message));
+
+    // Real-time synchronization broadcast across all connected clients
+    realtimeSync.notifyVolunteerRequestAccepted(request._id, req.user._id);
+    realtimeSync.notifyNotificationUpdate();
+
     return res.status(200).json({
       success: true,
       message: 'You have accepted the collection assignment.',
@@ -380,7 +403,12 @@ router.post('/:id/accept', requireAuth, requireRole('VOLUNTEER'), async (req, re
     });
   } catch (error) {
     console.error('Error accepting volunteer request:', error);
-    return res.status(500).json({ message: 'Failed to accept request: ' + error.message });
+    const isAlreadyAccepted = error.code === 'VOLUNTEER_REQUEST_ALREADY_ACCEPTED' || error.status === 409;
+    return res.status(error.status || 500).json({
+      success: false,
+      code: error.code || (isAlreadyAccepted ? 'VOLUNTEER_REQUEST_ALREADY_ACCEPTED' : 'ACCEPT_FAILED'),
+      message: error.message || 'Failed to accept request.',
+    });
   }
 });
 
@@ -420,7 +448,10 @@ router.post('/:id/cancel', requireAuth, async (req, res) => {
       return res.status(404).json({ message: 'Volunteer request not found.' });
     }
 
-    const isAuthorized = request.recipientId.equals(req.user._id) || req.user.role === 'ADMIN';
+    const isAuthorized =
+      (request.recipientId?.equals
+        ? request.recipientId.equals(req.user._id)
+        : request.recipientId?.toString() === req.user._id?.toString()) || req.user.role === 'ADMIN';
     if (!isAuthorized) {
       return res.status(403).json({ message: 'Unauthorized to cancel this request.' });
     }
@@ -459,6 +490,16 @@ router.post('/:id/cancel', requireAuth, async (req, res) => {
       claim.volunteerRequestId = null;
       await claim.save();
     }
+
+    // Clean up available notifications and broadcast removal
+    await Notification.deleteMany({
+      relatedEntityType: 'VOLUNTEER_REQUEST',
+      relatedEntityId: request._id,
+      type: 'VOLUNTEER_REQUEST_AVAILABLE',
+    }).catch((err) => console.warn('Notification cleanup on cancel error:', err.message));
+
+    realtimeSync.notifyVolunteerRequestAccepted(request._id);
+    realtimeSync.notifyNotificationUpdate();
 
     return res.status(200).json({
       success: true,

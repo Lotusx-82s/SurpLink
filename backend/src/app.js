@@ -20,6 +20,7 @@ const leaderboardRouter = require('./routes/leaderboard');
 const volunteerRequestsRouter = require('./routes/volunteerRequests');
 const volunteerRouter = require('./routes/volunteer');
 const qrRouter = require('./routes/qr');
+const syncRouter = require('./routes/sync');
 
 const app = express();
 
@@ -51,12 +52,13 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
-// Rate limiting - basic protection
+// Rate limiting - basic protection with higher threshold and sync exclusion
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path.startsWith('/sync'),
 });
 app.use('/api/', apiLimiter);
 
@@ -74,6 +76,7 @@ app.use('/api/leaderboard', leaderboardRouter);
 app.use('/api/volunteer-requests', volunteerRequestsRouter);
 app.use('/api/volunteer', volunteerRouter);
 app.use('/api/qr', qrRouter);
+app.use('/api/sync', syncRouter);
 
 // Global error handler
 app.use((err, req, res, next) => {

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import EmptyState from './EmptyState';
+import { useRealtimeEvent } from '../hooks/useRealtimeSync';
 
 export default function NotificationsDropdown() {
   const [isOpen, setIsOpen] = useState(false);
@@ -9,24 +10,29 @@ export default function NotificationsDropdown() {
   const [loading, setLoading] = useState(false);
   const dropdownRef = useRef(null);
 
-  const fetchNotifications = async () => {
-    setLoading(true);
+  const fetchNotifications = async (showLoading = false) => {
+    if (showLoading) setLoading(true);
     try {
       const res = await axios.get('/api/notifications');
       setNotifications(res.data.notifications || []);
     } catch (err) {
       console.error('Failed to fetch notifications:', err);
     } finally {
-      setLoading(false);
+      if (showLoading) setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchNotifications();
-    // Poll every 30s for real-time notifications
-    const interval = setInterval(fetchNotifications, 30000);
+    fetchNotifications(true);
+    // Active polling every 5s for real-time notifications
+    const interval = setInterval(() => fetchNotifications(false), 5000);
     return () => clearInterval(interval);
   }, []);
+
+  // Real-time notification update listener
+  useRealtimeEvent(['NOTIFICATION_UPDATE', 'FOOD_CLAIMED', 'VOLUNTEER_REQUEST_ACCEPTED', 'VISIBILITY_CHANGE'], () => {
+    fetchNotifications(false);
+  });
 
   // Close when clicking outside
   useEffect(() => {

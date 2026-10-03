@@ -25,12 +25,18 @@ import VolunteerHistory from "./pages/volunteer/VolunteerHistory";
 import VolunteerProfile from "./pages/volunteer/VolunteerProfile";
 import QRVerification from "./pages/QRVerification";
 import NotFound from "./pages/NotFound";
-import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
+import { useRealtimeSync } from "./hooks/useRealtimeSync";
+
+function RealtimeSyncManager() {
+  useRealtimeSync();
+  return null;
+}
 
 export default function App() {
   return (
     <AuthProvider>
+      <RealtimeSyncManager />
       <div className="flex flex-col min-h-screen">
         <Navbar />
         <main className="flex-grow">

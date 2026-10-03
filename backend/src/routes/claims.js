@@ -8,6 +8,7 @@ const Checklist = require('../models/Checklist');
 const Notification = require('../models/Notification');
 const RecipientProfile = require('../models/RecipientProfile');
 const notificationService = require('../services/notificationService');
+const realtimeSync = require('../services/realtimeSync');
 const { requireAuth } = require('../middleware/auth');
 const { requireRole } = require('../middleware/role');
 const { withTransaction } = require('../utils/transaction');
@@ -19,6 +20,7 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
 
     if (!donationId || !representative || !representative.fullName || !representative.contactNumber) {
       return res.status(400).json({
+        success: false,
         message: 'Donation ID and representative details (full name & contact) are required.',
       });
     }
@@ -49,7 +51,8 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
       );
 
       if (!updatedDonation) {
-        const error = new Error('This food listing is no longer available or was claimed by another organization.');
+        const error = new Error('This food listing is no longer available or was already claimed by another organization.');
+        error.code = 'FOOD_ALREADY_CLAIMED';
         error.status = 409;
         throw error;
       }
@@ -97,10 +100,21 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
         queryOpt
       );
 
+      // Clean up "new food available" notifications for this donation from other recipients' dashboards
+      await Notification.deleteMany(
+        {
+          relatedEntityType: 'DONATION',
+          relatedEntityId: updatedDonation._id,
+          type: { $in: ['SUITABLE_FOOD_AVAILABLE', 'NEW_MATCHING_FOOD'] },
+          userId: { $ne: req.user._id },
+        },
+        queryOpt
+      );
+
       return { donation: updatedDonation, claim: createdClaim };
     });
 
-    // Dispatch real event notifications to donor and recipient
+    // Dispatch real event notifications to donor and claiming recipient
     const recipientProfile = await RecipientProfile.findOne({ userId: req.user._id });
     notificationService.notifyClaimCreated(
       claim,
@@ -111,6 +125,10 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
       console.error('Failed to dispatch claim creation notifications:', err.message);
     });
 
+    // Real-time synchronization broadcast across all connected clients
+    realtimeSync.notifyFoodClaimed(donation._id, req.user._id);
+    realtimeSync.notifyNotificationUpdate();
+
     return res.status(201).json({
       success: true,
       message: 'Food claimed successfully. Recipient representative assigned.',
@@ -118,7 +136,12 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
     });
   } catch (error) {
     console.error('Error claiming food:', error);
-    return res.status(error.status || 500).json({ message: error.message || 'Claim failed.' });
+    const isAlreadyClaimed = error.code === 'FOOD_ALREADY_CLAIMED' || error.status === 409;
+    return res.status(error.status || 500).json({
+      success: false,
+      code: error.code || (isAlreadyClaimed ? 'FOOD_ALREADY_CLAIMED' : 'CLAIM_FAILED'),
+      message: error.message || 'Claim failed.',
+    });
   }
 });
 
