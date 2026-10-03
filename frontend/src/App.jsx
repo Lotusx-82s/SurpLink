@@ -26,6 +26,7 @@ import VolunteerProfile from "./pages/volunteer/VolunteerProfile";
 import QRVerification from "./pages/QRVerification";
 import NotFound from "./pages/NotFound";
 import OfflineBanner from "./components/OfflineBanner";
+import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import { useRealtimeSync } from "./hooks/useRealtimeSync";
 
