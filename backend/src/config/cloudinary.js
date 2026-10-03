@@ -44,4 +44,4 @@ const isCloudinaryConfigured = () => {
   );
 };
 
-module.exports = { cloudinary, isCloudinaryConfigured };
+module.exports = { cloudinary, isCloudinaryConfigured, cloudName };

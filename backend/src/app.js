@@ -27,19 +27,30 @@ const app = express();
 // Connect to MongoDB Atlas (safe fallback if MONGODB_URI missing)
 connectDB();
 
-// Middleware
-const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
+// Middleware - Production hardened CORS
+const allowedOrigins = [
+  process.env.FRONTEND_URL,
+  'https://surplink.vercel.app',
+].filter(Boolean);
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true; // Same-origin, server-to-server, or mobile requests
+  if (allowedOrigins.includes(origin)) return true;
+  // Allow official Vercel preview deployments for this project
+  if (/^https:\/\/surplink(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return true;
+  // Allow localhost only in non-production environments
+  if (process.env.NODE_ENV !== 'production') {
+    if (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) {
+      return true;
+    }
+  }
+  return false;
+};
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps, curl, or same-origin)
-      if (!origin) return callback(null, true);
-      if (
-        origin === allowedOrigin ||
-        origin.startsWith('http://localhost:') ||
-        origin.startsWith('http://127.0.0.1:') ||
-        origin.endsWith('.vercel.app')
-      ) {
+      if (isAllowedOrigin(origin)) {
         return callback(null, true);
       }
       return callback(new Error('Blocked by CORS policy: origin not allowed'));
@@ -78,6 +89,14 @@ app.use('/api/volunteer', volunteerRouter);
 app.use('/api/qr', qrRouter);
 app.use('/api/sync', syncRouter);
 
+// 404 Handler for undefined API routes
+app.use('/api/*', (req, res) => {
+  res.status(404).json({
+    error: 'NOT_FOUND',
+    message: `API endpoint '${req.method} ${req.originalUrl}' does not exist.`,
+  });
+});
+
 // Global error handler
 app.use((err, req, res, next) => {
   if (err.message && err.message.includes('CORS')) {
@@ -86,8 +105,11 @@ app.use((err, req, res, next) => {
   if (err.name === 'CastError') {
     return res.status(400).json({ message: 'Invalid ID format.' });
   }
-  console.error(err);
-  res.status(err.status || 500).json({ message: err.message || 'Internal Server Error' });
+  console.error('[SERVER ERROR]', err);
+  const safeMessage = process.env.NODE_ENV === 'production' && !err.status
+    ? 'Internal Server Error'
+    : (err.message || 'Internal Server Error');
+  res.status(err.status || 500).json({ message: safeMessage });
 });
 
 const PORT = process.env.PORT || 5000;

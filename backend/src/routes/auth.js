@@ -249,8 +249,8 @@ router.post('/send-otp', otpSendLimiter, async (req, res) => {
 
     return res.status(500).json({
       message: isDbError
-        ? `Database connection error: ${error.message}. Please check MONGODB_URI and ensure MongoDB Atlas Network Access allows 0.0.0.0/0.`
-        : `Failed to dispatch verification code: ${error.message || 'Unknown error'}`,
+        ? 'Database service is temporarily unavailable. Please try again later.'
+        : 'Failed to dispatch verification code. Please try again later.',
     });
   }
 });

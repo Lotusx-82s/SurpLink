@@ -160,7 +160,7 @@ const uploadFoodImage = async (file) => {
   }
 
   throw new Error(
-    'Cloudinary storage is not configured or credentials could not be verified. Please verify CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.'
+    'Cloudinary storage is not configured or credentials could not be verified. Please verify CLOUDINARY_URL in server environment.'
   );
 };
 

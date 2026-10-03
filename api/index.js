@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
       return app(req, res);
     }
     return res.status(500).json({
-      message: `Database connection failed: ${err.message}. Please check MONGODB_URI and ensure MongoDB Atlas Network Access allows 0.0.0.0/0.`,
+      message: 'Database service is temporarily unavailable. Please verify network access or try again later.',
     });
   }
   return app(req, res);

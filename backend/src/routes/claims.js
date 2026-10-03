@@ -145,6 +145,16 @@ router.post('/', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
   }
 });
 
+const getFrontendUrl = (req) => {
+  if (process.env.FRONTEND_URL) return process.env.FRONTEND_URL.replace(/\/+$/, '');
+  if (req && req.headers && req.headers.host) {
+    const proto = req.headers['x-forwarded-proto'] || 'https';
+    return `${proto}://${req.headers.host}`;
+  }
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  return 'https://surplink.vercel.app';
+};
+
 // GET /api/claims/my (Recipient's claims with QR codes)
 router.get('/my', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
   try {
@@ -157,7 +167,7 @@ router.get('/my', requireAuth, requireRole('RECIPIENT'), async (req, res) => {
       .lean();
 
     // Attach QR code image data URL and verification URL for active claims
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = getFrontendUrl(req);
     const claimsWithQR = await Promise.all(
       claims.map(async (c) => {
         let qrCodeDataUrl = null;
@@ -213,7 +223,7 @@ router.get('/:id', requireAuth, async (req, res) => {
     const checklist = await Checklist.findOne({ claimId: claim._id });
 
     let qrCodeDataUrl = null;
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    const frontendUrl = getFrontendUrl(req);
     const qrVerificationUrl = `${frontendUrl}/qr/verify?token=${encodeURIComponent(claim.qrSecurityToken)}`;
     if (claim.qrSecurityToken && claim.status !== 'CANCELLED') {
       try {
