@@ -1,0 +1,22 @@
+{
+  "name": "FOODLINK",
+  "short_name": "FOODLINK",
+  "description": "Surplus Food • Stronger Communities - Coordination Platform",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#047857",
+  "icons": [
+    {
+      "src": "/logo/foodlink-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

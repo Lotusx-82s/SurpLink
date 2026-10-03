@@ -10,7 +10,7 @@
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 2000,
-      "backgroundColor": "#047857",
+      "backgroundColor": "#FFFFFF",
       "showSpinner": false,
       "androidSplashResourceName": "splash"
     },

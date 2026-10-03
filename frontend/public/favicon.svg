@@ -1,5 +1,3 @@
-<svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <circle cx="16" cy="16" r="16" fill="#047857"/>
-  <path d="M10 18.5C10 21.8 12.7 24.5 16 24.5C19.3 24.5 22 21.8 22 18.5" stroke="white" stroke-width="2.2" stroke-linecap="round"/>
-  <path d="M16 8.5V18M16 18L12.5 14.5M16 18L19.5 14.5" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <image href="/logo/foodlink-icon.png" width="512" height="512"/>
 </svg>
