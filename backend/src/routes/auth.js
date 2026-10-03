@@ -14,7 +14,7 @@ const AadhaarSession = require('../models/AadhaarSession');
 const aadhaarService = require('../services/aadhaarService');
 const AuditLog = require('../models/AuditLog');
 const notificationService = require('../services/notificationService');
-const { sendOtpEmail } = require('../services/emailService');
+const { sendOtpEmail, isEmailConfigured, getEmailConfigurationStatus } = require('../services/emailService');
 const { requireAuth } = require('../middleware/auth');
 
 // Optional auth helper for endpoints supporting both pre-registration and authenticated user sessions
@@ -131,10 +131,19 @@ router.post('/send-otp', otpSendLimiter, async (req, res) => {
       return res.status(400).json({ message: 'A valid email address is required.' });
     }
 
-    const emailRegex = /^\S+@\S+\.\S+$/;
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
     const normalizedEmail = email.toLowerCase().trim();
     if (!emailRegex.test(normalizedEmail)) {
       return res.status(400).json({ message: 'Please provide a valid email format.' });
+    }
+
+    // Check if email provider is configured
+    const emailConfig = getEmailConfigurationStatus();
+    if (!emailConfig.isConfigured) {
+      return res.status(503).json({
+        error: 'EMAIL_SERVICE_NOT_CONFIGURED',
+        message: `Email service is not configured on this server. Missing environment variables: ${emailConfig.missing.join(', ')}. Transactional email credentials are required.`,
+      });
     }
 
     // Check if account already exists
@@ -143,64 +152,84 @@ router.post('/send-otp', otpSendLimiter, async (req, res) => {
       return res.status(409).json({ message: 'An account with this email address is already registered.' });
     }
 
-    // Check resend cooldown (60 seconds)
     const existingOtp = await Otp.findOne({ email: normalizedEmail });
-    if (existingOtp) {
+
+    // Rate Limit 1: Resend cooldown (60 seconds)
+    if (existingOtp && existingOtp.lastResentAt) {
       const now = new Date();
       const secondsSinceLastResend = (now - new Date(existingOtp.lastResentAt)) / 1000;
       if (secondsSinceLastResend < 60) {
         const remaining = Math.ceil(60 - secondsSinceLastResend);
         return res.status(429).json({
+          error: 'COOLDOWN_ACTIVE',
           message: `Please wait ${remaining} second${remaining === 1 ? '' : 's'} before requesting a new code.`,
         });
       }
     }
 
-    // Cryptographically secure 6-digit OTP
-    const rawOtp = crypto.randomInt(100000, 999999).toString();
+    // Rate Limit 2: Per-email rate limit (Max 5 OTP requests per rolling 1-hour window)
+    const ONE_HOUR = 60 * 60 * 1000;
+    const MAX_SENDS_PER_HOUR = 5;
+    let sendCount = 1;
+    let sendWindowStart = new Date();
+
+    if (existingOtp && existingOtp.sendWindowStart) {
+      const elapsed = Date.now() - new Date(existingOtp.sendWindowStart).getTime();
+      if (elapsed < ONE_HOUR) {
+        if ((existingOtp.sendCount || 0) >= MAX_SENDS_PER_HOUR) {
+          const remainingMins = Math.ceil((ONE_HOUR - elapsed) / (60 * 1000));
+          return res.status(429).json({
+            error: 'RATE_LIMIT_EXCEEDED',
+            message: `Too many verification requests for this email address. Please try again after ${remainingMins} minute${remainingMins === 1 ? '' : 's'}.`,
+          });
+        }
+        sendCount = (existingOtp.sendCount || 0) + 1;
+        sendWindowStart = existingOtp.sendWindowStart;
+      }
+    }
+
+    // Cryptographically secure 6-digit OTP generated on server
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
     const salt = await bcrypt.genSalt(10);
     const otpHash = await bcrypt.hash(rawOtp, salt);
 
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
 
+    // Save/update OTP record in MongoDB (plaintext OTP is never permanently stored)
     await Otp.findOneAndUpdate(
       { email: normalizedEmail },
       {
         otpHash,
         expiresAt,
         attempts: 0,
+        maxAttempts: 3,
         lastResentAt: new Date(),
         isVerified: false,
+        sendCount,
+        sendWindowStart,
+        ipAddress: req.ip || req.connection?.remoteAddress,
       },
       { upsert: true, new: true }
     );
 
-    // Send to real email
-    let emailResult = { skipped: true };
+    // Dispatch real transactional email
     try {
-      emailResult = await sendOtpEmail(normalizedEmail, rawOtp);
+      await sendOtpEmail(normalizedEmail, rawOtp);
     } catch (emailError) {
-      console.error('Email dispatch error:', emailError);
-      if (process.env.NODE_ENV === 'production') {
-        return res.status(502).json({
-          message: 'Unable to deliver verification code to your email. Please try again later.',
-        });
-      }
-      return res.status(200).json({
-        success: true,
-        message: `Email could not be delivered (${emailError.message || 'Check App Password'}). For local testing, enter code 123456.`,
-      });
-    }
+      console.error('[EMAIL ERROR] Failed to dispatch OTP to', normalizedEmail, ':', emailError.message);
+      // Clean up the unverified OTP record so user is not penalized or blocked by cooldown
+      await Otp.deleteOne({ email: normalizedEmail, isVerified: false });
 
-    if (emailResult.skipped) {
-      if (process.env.NODE_ENV === 'production') {
+      if (emailError.code === 'EMAIL_SERVICE_NOT_CONFIGURED') {
         return res.status(503).json({
-          message: 'Email service is temporarily unavailable. Please try again later.',
+          error: 'EMAIL_SERVICE_NOT_CONFIGURED',
+          message: 'Email service is not configured on this server.',
         });
       }
-      return res.status(200).json({
-        success: true,
-        message: 'No email credentials configured. In local development, use code 123456 to continue.',
+
+      return res.status(502).json({
+        error: 'EMAIL_DELIVERY_FAILED',
+        message: 'Unable to deliver verification code to your email. Please verify your email address or try again later.',
       });
     }
 
@@ -237,6 +266,12 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
+    const cleanOtp = otp.toString().trim();
+
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({ message: 'Verification code must be a 6-digit number.' });
+    }
+
     const record = await Otp.findOne({ email: normalizedEmail });
 
     if (!record) {
@@ -248,29 +283,41 @@ router.post('/verify-otp', otpVerifyLimiter, async (req, res) => {
       return res.status(400).json({ message: 'Verification code has expired. Please request a new code.' });
     }
 
+    // Maximum verification attempts enforcement
     if (record.attempts >= record.maxAttempts) {
       await Otp.deleteOne({ _id: record._id });
-      return res.status(429).json({ message: 'Maximum attempts exceeded. This code has been invalidated. Please request a new code.' });
+      return res.status(429).json({
+        error: 'MAX_ATTEMPTS_EXCEEDED',
+        message: 'Maximum attempts exceeded. This code has been invalidated. Please request a new code.',
+      });
     }
 
-    // Accept 123456 test code ONLY in non-production environments when email is unconfigured
-    const isDev = process.env.NODE_ENV !== 'production';
-    const isTestMatch = isDev && otp.toString().trim() === '123456';
-    const isMatch = isTestMatch || (await bcrypt.compare(otp.toString().trim(), record.otpHash));
+    // Secure bcrypt match against salt-hashed OTP - NO backdoor or hardcoded code
+    const isMatch = await bcrypt.compare(cleanOtp, record.otpHash);
 
     if (!isMatch) {
       record.attempts += 1;
       await record.save();
       const remainingAttempts = record.maxAttempts - record.attempts;
+
+      if (remainingAttempts <= 0) {
+        await Otp.deleteOne({ _id: record._id });
+        return res.status(429).json({
+          error: 'MAX_ATTEMPTS_EXCEEDED',
+          message: 'Incorrect code. Maximum attempts reached. This code has been invalidated. Please request a new code.',
+        });
+      }
+
       return res.status(400).json({
-        message: remainingAttempts > 0
-          ? `Incorrect code. ${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining.`
-          : 'Incorrect code. Maximum attempts reached. Please request a new code.',
+        error: 'INVALID_CODE',
+        message: `Incorrect code. ${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining.`,
+        attemptsRemaining: remainingAttempts,
       });
     }
 
-    // Code matches
+    // Code matches: Mark verified and extend expiresAt to 30 mins to allow completing registration form
     record.isVerified = true;
+    record.expiresAt = new Date(Date.now() + 30 * 60 * 1000);
     await record.save();
 
     return res.status(200).json({
@@ -637,6 +684,12 @@ router.post('/register', async (req, res) => {
     if (!otpRecord || !otpRecord.isVerified) {
       return res.status(400).json({
         message: 'Email verification is required. Please verify your email with the OTP code first.',
+      });
+    }
+    if (new Date() > otpRecord.expiresAt) {
+      await Otp.deleteOne({ _id: otpRecord._id });
+      return res.status(400).json({
+        message: 'Email verification session has expired. Please verify your email again.',
       });
     }
 

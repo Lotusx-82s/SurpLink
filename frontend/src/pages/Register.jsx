@@ -1208,7 +1208,7 @@ export default function Register() {
                           maxLength={6}
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
-                          placeholder="123456"
+                          placeholder="6-digit code"
                           className="block w-36 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-center tracking-widest font-mono text-[#1F2924] focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
                         />
                         <Button
@@ -2357,7 +2357,7 @@ export default function Register() {
                           maxLength={6}
                           value={otpCode}
                           onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
-                          placeholder="123456"
+                          placeholder="6-digit code"
                           className="block w-36 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-center tracking-widest font-mono text-[#1F2924] focus:border-[#2F6B4F] focus:ring-[#2F6B4F]"
                         />
                         <Button
@@ -2554,7 +2554,7 @@ export default function Register() {
                         maxLength="6"
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value)}
-                        placeholder="123456"
+                        placeholder="6-digit code"
                         className="w-32 px-3 py-1.5 text-sm border border-amber-300 rounded font-mono text-center tracking-widest bg-white"
                       />
                       <Button

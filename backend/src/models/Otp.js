@@ -7,6 +7,7 @@ const OtpSchema = new mongoose.Schema(
       required: true,
       lowercase: true,
       trim: true,
+      unique: true,
       index: true,
     },
     otpHash: {
@@ -33,6 +34,18 @@ const OtpSchema = new mongoose.Schema(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    sendCount: {
+      type: Number,
+      default: 1,
+    },
+    sendWindowStart: {
+      type: Date,
+      default: Date.now,
+    },
+    ipAddress: {
+      type: String,
+      trim: true,
     },
   },
   { timestamps: true }
