@@ -1,0 +1,22 @@
+{
+  "appId": "org.foodlink.app",
+  "appName": "FOODLINK",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "backgroundColor": "#047857",
+      "showSpinner": false,
+      "androidSplashResourceName": "splash"
+    },
+    "StatusBar": {
+      "backgroundColor": "#047857",
+      "style": "LIGHT"
+    }
+  }
+}

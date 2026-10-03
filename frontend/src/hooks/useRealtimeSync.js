@@ -1,5 +1,6 @@
 import { useEffect, useRef, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
+import { getApiUrl } from '../config/api';
 
 /**
  * Global Real-time Synchronization Gateway (SSE Client)
@@ -42,7 +43,7 @@ export function useRealtimeSync() {
           esRef.current.close();
         }
 
-        const streamUrl = `/api/sync/events?token=${encodeURIComponent(jwt)}`;
+        const streamUrl = getApiUrl(`/api/sync/events?token=${encodeURIComponent(jwt)}`);
         const es = new EventSource(streamUrl);
         esRef.current = es;
 

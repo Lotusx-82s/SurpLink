@@ -36,6 +36,10 @@ const allowedOrigins = [
 const isAllowedOrigin = (origin) => {
   if (!origin) return true; // Same-origin, server-to-server, or mobile requests
   if (allowedOrigins.includes(origin)) return true;
+  // Allow Capacitor mobile app origins
+  if (origin === 'https://localhost' || origin === 'capacitor://localhost' || origin === 'http://localhost') {
+    return true;
+  }
   // Allow official Vercel preview deployments for this project
   if (/^https:\/\/surplink(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return true;
   // Allow localhost only in non-production environments

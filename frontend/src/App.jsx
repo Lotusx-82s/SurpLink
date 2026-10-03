@@ -25,6 +25,7 @@ import VolunteerHistory from "./pages/volunteer/VolunteerHistory";
 import VolunteerProfile from "./pages/volunteer/VolunteerProfile";
 import QRVerification from "./pages/QRVerification";
 import NotFound from "./pages/NotFound";
+import OfflineBanner from "./components/OfflineBanner";
 import { AuthProvider } from "./context/AuthContext";
 import { useRealtimeSync } from "./hooks/useRealtimeSync";
 
@@ -36,6 +37,7 @@ function RealtimeSyncManager() {
 export default function App() {
   return (
     <AuthProvider>
+      <OfflineBanner />
       <RealtimeSyncManager />
       <div className="flex flex-col min-h-screen">
         <Navbar />

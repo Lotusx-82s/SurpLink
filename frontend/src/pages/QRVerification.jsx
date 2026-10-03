@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { useSearchParams, useParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { AuthContext } from '../context/AuthContext';
+import QRCameraScanner from '../components/QRCameraScanner';
 
 export default function QRVerification() {
   const [searchParams] = useSearchParams();
@@ -24,6 +25,7 @@ export default function QRVerification() {
   const [checklistReviewed, setChecklistReviewed] = useState(false);
   const [beneficiariesEstimate, setBeneficiariesEstimate] = useState('');
   const [notes, setNotes] = useState('');
+  const [showCameraScanner, setShowCameraScanner] = useState(false);
 
   // Format date helper
   const formatDate = (dateStr) => {
@@ -38,6 +40,26 @@ export default function QRVerification() {
     } catch {
       return dateStr;
     }
+  };
+
+  const handleCameraScan = (scannedText) => {
+    setShowCameraScanner(false);
+    let token = (scannedText || '').trim();
+    try {
+      if (token.includes('token=')) {
+        const match = token.match(/[?&]token=([^&]+)/);
+        if (match && match[1]) {
+          token = decodeURIComponent(match[1]).trim();
+        }
+      } else if (token.includes('/qr/verify/')) {
+        const parts = token.split('/qr/verify/');
+        if (parts[1]) {
+          token = decodeURIComponent(parts[1].split(/[?#]/)[0]).trim();
+        }
+      }
+    } catch (_) {}
+    setTokenInput(token);
+    verifyQR(token);
   };
 
   const verifyQR = async (tokenToVerify) => {
@@ -105,6 +127,12 @@ export default function QRVerification() {
 
   const handleConfirmCollection = async () => {
     if (!checklistReviewed) return;
+
+    if (!navigator.onLine) {
+      setErrorMessage('Cannot confirm collection while offline. Please connect to the internet to complete collection confirmation with the server.');
+      setViewState('SERVER_ERROR');
+      return;
+    }
 
     setViewState('CONFIRMING');
     setErrorMessage('');
@@ -177,7 +205,7 @@ export default function QRVerification() {
           </span>
         </div>
 
-        {/* State: IDLE / Manual Token Input */}
+        {/* State: IDLE / Manual Token Input or Camera Scan */}
         {viewState === 'IDLE' && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center max-w-lg mx-auto">
             <div className="w-16 h-16 bg-emerald-100 text-[#047857] rounded-full flex items-center justify-center mx-auto mb-4">
@@ -187,8 +215,30 @@ export default function QRVerification() {
             </div>
             <h2 className="text-2xl font-bold text-slate-800 mb-2">Scan or Enter QR Code</h2>
             <p className="text-slate-600 text-sm mb-6">
-              Enter the QR security token or paste the scanned collection verification URL to inspect the food listing.
+              Use your device camera to scan the donor&apos;s collection QR code, or enter the security token manually.
             </p>
+
+            {/* Quick Camera Action */}
+            <div className="mb-6">
+              <button
+                type="button"
+                onClick={() => setShowCameraScanner(true)}
+                className="w-full py-3.5 px-4 bg-[#047857] hover:bg-[#065f46] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2"
+              >
+                <svg className="w-5 h-5 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                Scan with Camera
+              </button>
+            </div>
+
+            <div className="relative flex py-2 items-center mb-6">
+              <div className="flex-grow border-t border-slate-200"></div>
+              <span className="flex-shrink mx-4 text-xs font-semibold text-slate-400 uppercase tracking-wider">or enter manually</span>
+              <div className="flex-grow border-t border-slate-200"></div>
+            </div>
+
             <form onSubmit={handleManualSubmit} className="space-y-4 text-left">
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
@@ -198,18 +248,25 @@ export default function QRVerification() {
                   type="text"
                   value={tokenInput}
                   onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="e.g. 9b78a9c1... or https://foodlink.org/qr/verify?token=..."
+                  placeholder="e.g. 9b78a9c1... or https://surplink.vercel.app/qr/verify?token=..."
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#047857] text-sm"
                   required
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-3 bg-[#047857] hover:bg-[#065f46] text-white font-bold rounded-xl shadow-lg transition"
+                className="w-full py-3 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold rounded-xl transition"
               >
-                Verify QR Code
+                Verify Code
               </button>
             </form>
+
+            {showCameraScanner && (
+              <QRCameraScanner
+                onScanSuccess={handleCameraScan}
+                onClose={() => setShowCameraScanner(false)}
+              />
+            )}
           </div>
         )}
 
