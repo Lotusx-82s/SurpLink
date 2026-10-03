@@ -34,7 +34,7 @@ export default function Login() {
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <div className="text-center mb-8 flex flex-col items-center">
-        <Logo variant="stacked" size="md" className="mb-4" />
+        <Logo size="lg" className="mb-4" />
         <h1 className="text-2xl font-bold text-[#0F172A]">Sign in to FoodLink</h1>
         <p className="text-sm text-[#475569] mt-1">Access your donor or recipient organization dashboard</p>
       </div>

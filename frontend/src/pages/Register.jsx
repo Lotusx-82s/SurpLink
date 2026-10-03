@@ -647,7 +647,7 @@ export default function Register() {
     <div className="max-w-2xl mx-auto px-4 py-10">
       {/* Top Header */}
       <div className="text-center mb-8 flex flex-col items-center">
-        <Logo variant="stacked" size="md" className="mb-3" />
+        <Logo size="lg" className="mb-3" />
         <h1 className="text-2xl font-bold text-[#1F2924]">
           {role === 'DONOR'
             ? 'Donor Registration'

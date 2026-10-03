@@ -1,7 +1,7 @@
 {
   "name": "FOODLINK",
   "short_name": "FOODLINK",
-  "description": "Surplus Food • Stronger Communities - Coordination Platform",
+  "description": "Surplus Food Rescue & Coordination Platform connecting donors, recipient organizations, and volunteers.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",
@@ -15,7 +15,7 @@
     },
     {
       "src": "/favicon.png",
-      "sizes": "512x512",
+      "sizes": "64x64",
       "type": "image/png"
     }
   ]
