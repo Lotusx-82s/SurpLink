@@ -1,6 +1,6 @@
 {
-  "name": "FOODLINK",
-  "short_name": "FOODLINK",
+  "name": "FoodLink",
+  "short_name": "FoodLink",
   "description": "Surplus Food Rescue & Coordination Platform connecting donors, recipient organizations, and volunteers.",
   "start_url": "/",
   "display": "standalone",

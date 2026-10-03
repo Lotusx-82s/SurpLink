@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">FOODLINK</string>
-    <string name="title_activity_main">FOODLINK</string>
+    <string name="app_name">FoodLink</string>
+    <string name="title_activity_main">FoodLink</string>
     <string name="package_name">org.foodlink.app</string>
     <string name="custom_url_scheme">org.foodlink.app</string>
 </resources>

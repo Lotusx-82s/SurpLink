@@ -1,6 +1,6 @@
 {
   "appId": "org.foodlink.app",
-  "appName": "FOODLINK",
+  "appName": "FoodLink",
   "webDir": "dist",
   "bundledWebRuntime": false,
   "server": {
